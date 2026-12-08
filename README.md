@@ -242,3 +242,7 @@ expected.
 ## License
 
 [MIT](LICENSE) © Develtech
+
+### Optional local mail connector
+
+The [read-only DevDeck mail connector](contrib/mail-connector/README.md) lets a local assistant search explicitly allowed synced inboxes without accessing mail credentials or changing messages.

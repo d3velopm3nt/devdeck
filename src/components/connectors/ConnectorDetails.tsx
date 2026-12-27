@@ -1,5 +1,6 @@
 import { ConnectionStatus } from './ConnectionStatus'
 import { LegacyControls } from './LegacyControls'
+import { MailMcpDiagnostics } from './MailMcpDiagnostics'
 import { useCallback, useEffect, useState } from 'react'
 import { feeds, inventory, services, type FeedAccess, type Inventory } from '../../lib/connectors'
 import { useApp } from '../../store'
@@ -30,9 +31,10 @@ export function ConnectorDetails({ serviceId, onUpdated }: { serviceId: string; 
         {existing.map(c => { const feed = data.feedConnections.find(f=>`feed:${f.id}` === c.id); return <article key={c.id} className="mt-3 rounded-lg border border-line bg-soft p-3">
           <div className="flex flex-wrap justify-between gap-2"><h4 className="text-sm font-medium text-ink">{c.name}</h4><ConnectionStatus state={c.state}/></div>
           {c.note && <p className="mt-2 text-xs text-muted">{c.note}</p>}
-          <p className="mt-2 text-xs text-muted">Last check: {c.lastCheck ? new Date(c.lastCheck < 1e12 ? c.lastCheck * 1000 : c.lastCheck).toLocaleString() : 'Not checked'}</p>
+          <p className="mt-2 text-xs text-muted">{c.service === 'mail' ? 'Last mailbox sync' : 'Last check'}: {c.lastCheck ? new Date(c.lastCheck < 1e12 ? c.lastCheck * 1000 : c.lastCheck).toLocaleString() : 'Not checked'}</p>
           {c.credentialRef && <p className="mt-1 break-all text-xs text-muted">Credential reference: {c.credentialRef}</p>}
           <p className="mt-1 text-xs text-muted">Used by / bindings: {c.usedBy.join(', ') || 'None reported'}</p>
+          {c.service === 'mail' && <MailMcpDiagnostics accountId={Number(c.id.slice(5))} />}
           {c.service==='ai' && <LegacyControls connectionKey={c.id} onUpdated={()=>{void refresh();onUpdated()}} />}
           {feed && <><p className="mt-2 text-xs text-muted">Connection ID: {feed.id}</p><p className="mt-2 break-all text-xs text-dim">{feed.url}</p><div className="mt-3 flex flex-wrap gap-2">
             <button className="btn-ghost" disabled={busy || ['paused','disconnected'].includes(c.state)} onClick={()=>void run(()=>feeds.read(feed.id))}>Test / read feed</button>

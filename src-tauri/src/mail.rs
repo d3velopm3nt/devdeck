@@ -967,8 +967,31 @@ fn sync_label_now(app: &tauri::AppHandle, db: &Db, label_id: i64) -> Result<i64,
     };
     let mut session = imap_login(&acct, &password)?;
 
+    let result = sync_custom_folder(db, &mut session, &root, &acct, label_id, &remote, &say);
+    let _ = session.logout();
+    let stored = result?;
+    crate::activity::record(
+        app,
+        "mail",
+        format!("Opened {}", label_name(&remote)),
+        format!("{stored} new message{}", if stored == 1 { "" } else { "s" }),
+        true,
+        Some(acct.id),
+    );
+    Ok(stored)
+}
+
+fn sync_custom_folder(
+    db: &Db,
+    session: &mut ImapSession,
+    root: &std::path::Path,
+    acct: &MailAccount,
+    label_id: i64,
+    remote: &str,
+    say: &impl Fn(String),
+) -> Result<i64, String> {
     let mailbox = session
-        .select(&remote)
+        .select(remote)
         .map_err(|e| format!("could not open {remote}: {e}"))?;
 
     // The label's own name is the mailbox these are filed under, so a message
@@ -987,19 +1010,19 @@ fn sync_label_now(app: &tauri::AppHandle, db: &Db, label_id: i64) -> Result<i64,
     // An empty label asks for "1:0", which is not a range, and the server
     // answers "Could not parse command" -- an error that sounds like a bug in
     // the client rather than a folder with nothing in it.
-    if mailbox.exists == 0 && seen == 0 {
-        let _ = session.logout();
+    if mailbox.exists == 0 {
         let conn = db.conn();
         let _ = conn.execute(
             "UPDATE mail_labels SET synced_at=?1 WHERE id=?2",
             params![now_millis(), label_id],
         );
+        drop(conn);
         say(format!("{remote}: empty."));
         return Ok(0);
     }
 
     let fetches = if seen > 0 {
-        fetch_messages(&mut session, true, &format!("{}:*", seen + 1))
+        fetch_messages(session, true, &format!("{}:*", seen + 1))
     } else {
         let hi = mailbox.exists;
         let lo = hi.saturating_sub(SYNC_LIMIT).max(1);
@@ -1007,7 +1030,7 @@ fn sync_label_now(app: &tauri::AppHandle, db: &Db, label_id: i64) -> Result<i64,
             "{remote}: {hi} on the server, taking the newest {}",
             hi.min(SYNC_LIMIT)
         ));
-        fetch_messages(&mut session, false, &format!("{lo}:{hi}"))
+        fetch_messages(session, false, &format!("{lo}:{hi}"))
     };
     let fetches = fetches.map_err(|e| format!("could not read {remote}: {e}"))?;
 
@@ -1023,12 +1046,10 @@ fn sync_label_now(app: &tauri::AppHandle, db: &Db, label_id: i64) -> Result<i64,
         let uid = f.uid as i64;
 
         let conn = db.conn();
-        if store_message(&conn, &root, &acct, &remote, uid, &parsed, unread, flagged)? {
+        if store_message(&conn, root, acct, remote, uid, &parsed, unread, flagged)? {
             stored += 1;
         }
     }
-    let _ = session.logout();
-
     {
         let conn = db.conn();
         let _ = conn.execute(
@@ -1037,14 +1058,6 @@ fn sync_label_now(app: &tauri::AppHandle, db: &Db, label_id: i64) -> Result<i64,
         );
     }
     say(format!("{remote}: {stored} new."));
-    crate::activity::record(
-        app,
-        "mail",
-        format!("Opened {}", label_name(&remote)),
-        format!("{stored} new message{}", if stored == 1 { "" } else { "s" }),
-        true,
-        Some(acct.id),
-    );
     Ok(stored)
 }
 
@@ -2092,8 +2105,8 @@ fn sync_one(
 
     let mut stored = 0i64;
     let mut folder_errors: Vec<String> = Vec::new();
-    // Only the folders the UI has groups for. A mail client that syncs every
-    // label on a Gmail account spends its life syncing.
+    // Refresh standard folders and custom folders the user has already opened.
+    // Discover other folders without downloading their mail.
     let wanted = ["INBOX", "Sent", "Drafts", "Archive"];
     let folders: Vec<(String, Vec<String>)> = match session.list(Some(""), Some("*")) {
         Ok(boxes) => boxes
@@ -2122,7 +2135,7 @@ fn sync_one(
         let Some(local) = local_mailbox(&remote, &attrs) else {
             // Not one of the four we file into, and not a server special we
             // refuse — so it is a label, or a folder someone made. Remember
-            // that it exists; fetching its mail waits until it is opened.
+            // that it exists. Once opened, refresh it on later account syncs.
             if !attrs.iter().any(|a| {
                 matches!(
                     a.to_ascii_lowercase().as_str(),
@@ -2133,13 +2146,26 @@ fn sync_one(
 oselect" | r"lagged" | r"\important"
                 )
             }) {
-                let conn = db.conn();
-                let _ = conn.execute(
-                    "INSERT INTO mail_labels (account_id, remote, name, seen_at)
-                     VALUES (?1,?2,?3,?4)
-                     ON CONFLICT(account_id, remote) DO UPDATE SET name=excluded.name",
-                    params![acct.id, remote, label_name(&remote), now_millis()],
-                );
+                let opened_id = {
+                    let conn = db.conn();
+                    let _ = conn.execute(
+                        "INSERT INTO mail_labels (account_id, remote, name, seen_at)
+                         VALUES (?1,?2,?3,?4)
+                         ON CONFLICT(account_id, remote) DO UPDATE SET name=excluded.name",
+                        params![acct.id, remote, label_name(&remote), now_millis()],
+                    );
+                    conn.query_row(
+                        "SELECT id FROM mail_labels WHERE account_id=?1 AND remote=?2 AND synced_at>0",
+                        params![acct.id, remote],
+                        |row| row.get::<_, i64>(0),
+                    ).ok()
+                };
+                if let Some(label_id) = opened_id {
+                    match sync_custom_folder(db, &mut session, &root, acct, label_id, &remote, &say) {
+                        Ok(count) => stored += count,
+                        Err(error) => folder_errors.push(error),
+                    }
+                }
             }
             continue;
         };

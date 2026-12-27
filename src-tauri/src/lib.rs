@@ -73,6 +73,7 @@ mod design_system_model;
 mod design_systems;
 mod machine;
 mod mail;
+mod mail_mcp_diagnostics;
 mod mail_sync;
 mod mailfiles;
 mod manager_team;
@@ -1360,6 +1361,7 @@ pub fn run() {
             conn::conn_query_delete,
             conn::conn_runs_list,
             mail::mail_accounts_list,
+            mail_mcp_diagnostics::mail_mcp_diagnostics,
             mail::mail_account_save,
             mail::mail_account_delete,
             mail::mail_account_set_password,

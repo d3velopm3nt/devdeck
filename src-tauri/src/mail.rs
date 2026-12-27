@@ -2159,7 +2159,8 @@ oselect" | r"lagged" | r"\important"
                     ).ok()
                 };
                 if let Some(label_id) = opened_id {
-                    match sync_custom_folder(db, &mut session, &root, acct, label_id, &remote, &say) {
+                    match sync_custom_folder(db, &mut session, &root, acct, label_id, &remote, &say)
+                    {
                         Ok(count) => stored += count,
                         Err(error) => folder_errors.push(error),
                     }
@@ -2919,7 +2920,11 @@ fn list_contacts(conn: &Connection, account_id: Option<i64>) -> Result<Vec<MailC
         if account_id.is_some() {
             senders.insert(r.get::<_, String>(3).map_err(err)?.to_ascii_lowercase());
             for column in [4, 5] {
-                recipients.insert(r.get::<_, String>(column).map_err(err)?.to_ascii_lowercase());
+                recipients.insert(
+                    r.get::<_, String>(column)
+                        .map_err(err)?
+                        .to_ascii_lowercase(),
+                );
             }
         }
     }
@@ -3596,7 +3601,11 @@ Content-Type: multipart/mixed; boundary=\"z\"\r\n\r\n\
         let started = std::time::Instant::now();
         let people = list_contacts(&c, Some(1)).unwrap();
         let took = started.elapsed();
-        assert_eq!(people.len(), 200, "the hundred nobody wrote to are left out");
+        assert_eq!(
+            people.len(),
+            200,
+            "the hundred nobody wrote to are left out"
+        );
         assert_eq!(people.iter().map(|p| p.threads).sum::<i64>(), 2000);
         assert!(took < Duration::from_secs(1), "took {took:?}");
     }

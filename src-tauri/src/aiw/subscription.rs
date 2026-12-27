@@ -83,12 +83,17 @@ impl SubscriptionProvider {
             // Only error events may contribute; successful output can quote task content.
             for line in output.stdout.lines() {
                 if let Ok(event) = serde_json::from_str::<serde_json::Value>(line) {
-                    if matches!(event["type"].as_str(), Some("error" | "turn.failed")) || event["is_error"].as_bool() == Some(true) {
+                    if matches!(event["type"].as_str(), Some("error" | "turn.failed"))
+                        || event["is_error"].as_bool() == Some(true)
+                    {
                         diagnostic.push_str(&event.to_string());
                     }
                 }
             }
-            return Err(crate::subscription_diagnostic::failure(output.exit_code, &diagnostic));
+            return Err(crate::subscription_diagnostic::failure(
+                output.exit_code,
+                &diagnostic,
+            ));
         }
         response(request, &protocol::final_answer(self.tool, &output.stdout)?)
     }

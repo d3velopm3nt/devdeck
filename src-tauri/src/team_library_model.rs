@@ -43,7 +43,10 @@ pub fn validate(team: &Team) -> Result<(), String> {
     }
     let mut seen = HashSet::new();
     for role in &team.roles {
-        if !valid_id(&role.name) || !seen.insert(&role.name) || !valid_id(role.worker.strip_prefix("agent:").unwrap_or(&role.worker)) {
+        if !valid_id(&role.name)
+            || !seen.insert(&role.name)
+            || !valid_id(role.worker.strip_prefix("agent:").unwrap_or(&role.worker))
+        {
             return Err(format!(
                 "Role '{}' needs a unique lowercase name and a saved agent.",
                 role.name

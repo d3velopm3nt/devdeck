@@ -50,9 +50,22 @@ impl World {
 
     /// Read the durable structured record independently of the manager runtime.
     fn team_definition(&self, node_id: i64) -> crate::agent_library::AgentDefinition {
-        let m = crate::managers::all(&self.conn).into_iter().find(|m| m.home == node_id).expect("a manager for that space");
-        let db = Connection::open_with_flags(self.root.join(".devdeck/library/agents.sqlite"), rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
-        let raw: String = db.query_row("SELECT definition FROM agent_definitions WHERE id=?1 AND deleted=0", [format!("manager:{}",m.handle)], |r| r.get(0)).unwrap();
+        let m = crate::managers::all(&self.conn)
+            .into_iter()
+            .find(|m| m.home == node_id)
+            .expect("a manager for that space");
+        let db = Connection::open_with_flags(
+            self.root.join(".devdeck/library/agents.sqlite"),
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .unwrap();
+        let raw: String = db
+            .query_row(
+                "SELECT definition FROM agent_definitions WHERE id=?1 AND deleted=0",
+                [format!("manager:{}", m.handle)],
+                |r| r.get(0),
+            )
+            .unwrap();
         serde_json::from_str(&raw).unwrap()
     }
 
@@ -199,7 +212,11 @@ fn the_website_bot_from_nothing_to_deleted() {
         "starter skills are written on"
     );
     assert!(!bot.feature.is_empty(), "a plan means a feature");
-    assert_eq!(w.team_definition(2).configuration["template"], "website", "the configured manager is durable in the vault database");
+    assert_eq!(
+        w.team_definition(2).configuration["template"],
+        "website",
+        "the configured manager is durable in the vault database"
+    );
     assert!(
         !w.dir("Business/Marketing site").join(FILE).is_file(),
         "and not one in the folder it works on"
@@ -899,7 +916,11 @@ fn two_bots_keep_their_own_work_and_their_own_memory() {
     delete_into(&w.conn, &w.mind, 2).unwrap();
     assert!(w.hb(3).is_some());
     assert_eq!(w.work(3).len(), 7);
-    assert_eq!(w.team_definition(3).configuration["home"], 3, "the other manager keeps its own durable identity");
+    assert_eq!(
+        w.team_definition(3).configuration["home"],
+        3,
+        "the other manager keeps its own durable identity"
+    );
     assert!(crate::managers::all(&w.conn).iter().all(|m| m.home != 2));
 }
 
@@ -1022,7 +1043,11 @@ fn naming_an_agent_is_written_down_and_survives_a_save() {
     let back = w.bot(2);
     assert_eq!(back.agent, "release-checker");
     assert!(back.wake_intent.contains("version files"));
-    assert_eq!(w.team_definition(2).configuration["agent"], "release-checker", "the assignment is durable and travels with the vault");
+    assert_eq!(
+        w.team_definition(2).configuration["agent"],
+        "release-checker",
+        "the assignment is durable and travels with the vault"
+    );
 
     // And taking it away again puts the bot back to only watching.
     save_into(

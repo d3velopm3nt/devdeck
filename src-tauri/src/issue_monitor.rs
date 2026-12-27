@@ -71,14 +71,23 @@ fn source(db: &Db, repo: &str) -> Result<Source, String> {
 
 pub(crate) fn ticket_context(db: &Db, repository: &str, number: u64) -> Result<String, String> {
     let saved = source(db, repository)?;
-    let issue = saved.items.iter().find(|issue| issue["number"].as_u64() == Some(number))
+    let issue = saved
+        .items
+        .iter()
+        .find(|issue| issue["number"].as_u64() == Some(number))
         .ok_or("Refresh issue intake before planning: the originating issue is not cached.")?;
     crate::issue_monitor_model::ticket_brief(repository, number, issue)
 }
 
 pub(crate) fn ticket_title(db: &Db, repository: &str, number: u64) -> Option<String> {
-    source(db, repository).ok()?.items.iter().find(|issue| issue["number"].as_u64() == Some(number))?
-        .get("title")?.as_str().map(str::to_owned)
+    source(db, repository)
+        .ok()?
+        .items
+        .iter()
+        .find(|issue| issue["number"].as_u64() == Some(number))?
+        .get("title")?
+        .as_str()
+        .map(str::to_owned)
 }
 pub fn view(db: &Db) -> Result<View, String> {
     let (raw, cfg) = config(db)?;
@@ -102,27 +111,62 @@ pub fn view(db: &Db) -> Result<View, String> {
     let workflows = crate::folder_workflows::snapshot(db);
     if let Some(items) = workflows["items"].as_array() {
         for item in items {
-            let Some(ticket) = item["definition"]["ticket_url"].as_str() else { continue };
-            let Some(path) = ticket.strip_prefix("https://github.com/") else { continue };
-            let Some((repository, number)) = path.split_once("/issues/") else { continue };
-            let Ok(number) = number.parse::<u64>() else { continue };
-            if !sources.iter().any(|s| s.repository == repository) { continue; }
-            let steps: Vec<serde_json::Value> = items.iter()
+            let Some(ticket) = item["definition"]["ticket_url"].as_str() else {
+                continue;
+            };
+            let Some(path) = ticket.strip_prefix("https://github.com/") else {
+                continue;
+            };
+            let Some((repository, number)) = path.split_once("/issues/") else {
+                continue;
+            };
+            let Ok(number) = number.parse::<u64>() else {
+                continue;
+            };
+            if !sources.iter().any(|s| s.repository == repository) {
+                continue;
+            }
+            let steps: Vec<serde_json::Value> = items
+                .iter()
                 .filter(|other| other["definition"]["ticket_url"].as_str() == Some(ticket))
                 .filter_map(|other| other["definition"]["steps"].as_array())
-                .flatten().cloned().collect();
-            let Some(node) = item["node"].as_i64() else { continue };
-            let Some(workflow) = item["id"].as_str() else { continue };
+                .flatten()
+                .cloned()
+                .collect();
+            let Some(node) = item["node"].as_i64() else {
+                continue;
+            };
+            let Some(workflow) = item["id"].as_str() else {
+                continue;
+            };
             let status = linked_status(&steps);
-            let message = steps.iter().filter(|s| s["status"] == "blocked" || s["status"] == "review")
-                .filter_map(|s| s["evidence"].as_str()).filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n");
-            if let Some(row) = dispatches.iter_mut().find(|d| d.repository == repository && d.number == number) {
+            let message = steps
+                .iter()
+                .filter(|s| s["status"] == "blocked" || s["status"] == "review")
+                .filter_map(|s| s["evidence"].as_str())
+                .filter(|s| !s.is_empty())
+                .collect::<Vec<_>>()
+                .join("\n");
+            if let Some(row) = dispatches
+                .iter_mut()
+                .find(|d| d.repository == repository && d.number == number)
+            {
                 // A work item may own several runs. Keep its original dispatch
                 // assignment while aggregating attention across all linked runs.
-                if row.workflow.is_empty() { row.workflow = workflow.into(); }
-                row.status = status.into(); row.message = message;
+                if row.workflow.is_empty() {
+                    row.workflow = workflow.into();
+                }
+                row.status = status.into();
+                row.message = message;
             } else {
-                dispatches.push(Dispatch { repository: repository.into(), number, node, workflow: workflow.into(), status: status.into(), message });
+                dispatches.push(Dispatch {
+                    repository: repository.into(),
+                    number,
+                    node,
+                    workflow: workflow.into(),
+                    status: status.into(),
+                    message,
+                });
             }
         }
     }
@@ -145,11 +189,20 @@ pub(crate) fn update_work_attention(db: &Db) -> Result<(), String> {
     crate::inbox::dispatch_requests(db, &current.dispatches)
 }
 fn linked_status(steps: &[serde_json::Value]) -> &'static str {
-    if !steps.is_empty() && steps.iter().all(|s| s["status"] == "done") { "done" }
-    else if steps.iter().any(|s| s["status"] == "blocked") { "blocked" }
-    else if steps.iter().any(|s| s["status"] == "review") { "review" }
-    else if steps.iter().any(|s| s["status"] == "running" || s["status"] == "starting") { "running" }
-    else { "pending" }
+    if !steps.is_empty() && steps.iter().all(|s| s["status"] == "done") {
+        "done"
+    } else if steps.iter().any(|s| s["status"] == "blocked") {
+        "blocked"
+    } else if steps.iter().any(|s| s["status"] == "review") {
+        "review"
+    } else if steps
+        .iter()
+        .any(|s| s["status"] == "running" || s["status"] == "starting")
+    {
+        "running"
+    } else {
+        "pending"
+    }
 }
 #[cfg(test)]
 mod linked_work_tests {
@@ -159,13 +212,28 @@ mod linked_work_tests {
     fn manual_work_retains_review_and_dependency_gates_when_monitoring_is_paused() {
         assert_eq!(linked_status(&[]), "pending");
         assert_eq!(linked_status(&[json!({"status":"pending"})]), "pending");
-        assert_eq!(linked_status(&[json!({"status":"running"}), json!({"status":"pending"})]), "running");
-        assert_eq!(linked_status(&[json!({"status":"review"}), json!({"status":"pending"})]), "review");
-        assert_eq!(linked_status(&[json!({"status":"done"}), json!({"status":"pending"})]), "pending");
+        assert_eq!(
+            linked_status(&[json!({"status":"running"}), json!({"status":"pending"})]),
+            "running"
+        );
+        assert_eq!(
+            linked_status(&[json!({"status":"review"}), json!({"status":"pending"})]),
+            "review"
+        );
+        assert_eq!(
+            linked_status(&[json!({"status":"done"}), json!({"status":"pending"})]),
+            "pending"
+        );
         assert_eq!(linked_status(&[json!({"status":"blocked"})]), "blocked");
         assert_eq!(linked_status(&[json!({"status":"done"})]), "done");
-        assert_eq!(linked_status(&[json!({"status":"running"}),json!({"status":"blocked"})]), "blocked");
-        assert_eq!(linked_status(&[json!({"status":"running"}),json!({"status":"review"})]), "review");
+        assert_eq!(
+            linked_status(&[json!({"status":"running"}), json!({"status":"blocked"})]),
+            "blocked"
+        );
+        assert_eq!(
+            linked_status(&[json!({"status":"running"}), json!({"status":"review"})]),
+            "review"
+        );
     }
 }
 fn poll(app: &tauri::AppHandle, db: &Db, force: bool) -> Result<(), String> {
@@ -178,7 +246,9 @@ fn poll(app: &tauri::AppHandle, db: &Db, force: bool) -> Result<(), String> {
         return Ok(());
     }
     for mut s in snapshot.sources {
-        if crate::visibility::root(db)? != root { return Err("Vault changed during refresh".into()); }
+        if crate::visibility::root(db)? != root {
+            return Err("Vault changed during refresh".into());
+        }
         let saved_path = cache_path(db, &s.repository)?;
         if !force && !config(db)?.1.enabled {
             break;
@@ -200,18 +270,30 @@ fn poll(app: &tauri::AppHandle, db: &Db, force: bool) -> Result<(), String> {
             } // Keep last successfully read issues.
         }
         let activity_due = chrono::DateTime::parse_from_rfc3339(&s.activity.last_attempt)
-            .map(|at| chrono::Utc::now().timestamp() - at.timestamp() >= 300).unwrap_or(true);
-        if force || activity_due { crate::repository_monitor::refresh(&s.repository, &mut s.activity); }
-        if crate::visibility::root(db)? != root { return Err("Vault changed during refresh".into()); }
+            .map(|at| chrono::Utc::now().timestamp() - at.timestamp() >= 300)
+            .unwrap_or(true);
+        if force || activity_due {
+            crate::repository_monitor::refresh(&s.repository, &mut s.activity);
+        }
+        if crate::visibility::root(db)? != root {
+            return Err("Vault changed during refresh".into());
+        }
         write(
             &saved_path,
             &serde_json::to_string_pretty(&s).map_err(|e| e.to_string())?,
         )?;
-        if config(db)?.1.briefings && (force || config(db)?.1.enabled) && crate::repository_monitor::should_assess(&s, false) {
+        if config(db)?.1.briefings
+            && (force || config(db)?.1.enabled)
+            && crate::repository_monitor::should_assess(&s, false)
+        {
             s.briefing.attempted = crate::repository_monitor::fingerprint(&s);
             s.briefing.attempted_at = chrono::Utc::now().to_rfc3339();
-            s.briefing.error = "Briefing in progress; if interrupted, refresh with Retry briefing.".into();
-            write(&saved_path, &serde_json::to_string_pretty(&s).map_err(|e|e.to_string())?)?;
+            s.briefing.error =
+                "Briefing in progress; if interrupted, refresh with Retry briefing.".into();
+            write(
+                &saved_path,
+                &serde_json::to_string_pretty(&s).map_err(|e| e.to_string())?,
+            )?;
             match crate::repository_monitor::assess(app, &s) {
                 Ok(text) => {
                     s.briefing.text = text;
@@ -223,13 +305,22 @@ fn poll(app: &tauri::AppHandle, db: &Db, force: bool) -> Result<(), String> {
                 Err(error) => s.briefing.error = error,
             }
             if s.briefing.error.is_empty() {
-                crate::aiw::events::say(app, crate::aiw::events::EventType::FileChanged, Default::default(),
-                    serde_json::json!({"source":"repository_briefing","repository":s.repository,"summary":s.briefing.text}));
+                crate::aiw::events::say(
+                    app,
+                    crate::aiw::events::EventType::FileChanged,
+                    Default::default(),
+                    serde_json::json!({"source":"repository_briefing","repository":s.repository,"summary":s.briefing.text}),
+                );
             }
             // Save only to the vault captured before the network/model request.
-            write(&saved_path, &serde_json::to_string_pretty(&s).map_err(|e|e.to_string())?)?;
+            write(
+                &saved_path,
+                &serde_json::to_string_pretty(&s).map_err(|e| e.to_string())?,
+            )?;
         }
-        if crate::visibility::root(db)? != root { return Err("Vault changed during refresh".into()); }
+        if crate::visibility::root(db)? != root {
+            return Err("Vault changed during refresh".into());
+        }
         if s.error.is_empty() && config(db)?.1.enabled && config(db)?.1.dispatch_enabled {
             dispatch_source(app, db, &s)?;
         }
@@ -290,36 +381,88 @@ pub fn issue_monitor_save(
     }
     write(
         &crate::visibility::root(&db)?.join(".devdeck/issue-monitor.json"),
-        &serde_json::to_string_pretty(&Config { enabled, bindings, briefings: ai_briefings, dispatch_enabled }).map_err(|e| e.to_string())?,
+        &serde_json::to_string_pretty(&Config {
+            enabled,
+            bindings,
+            briefings: ai_briefings,
+            dispatch_enabled,
+        })
+        .map_err(|e| e.to_string())?,
     )?;
     view(&db)
 }
 /// Read acknowledgement or explicit retry never starts workflow dispatch.
 #[tauri::command(async)]
-pub async fn repository_briefing_read(app: tauri::AppHandle, repository: String, retry: bool, expected: String) -> Result<View, String> {
+pub async fn repository_briefing_read(
+    app: tauri::AppHandle,
+    repository: String,
+    retry: bool,
+    expected: String,
+) -> Result<View, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        repository_briefing_read_blocking(app.clone(), app.state::<Db>(), repository, retry, expected)
-    }).await.map_err(|e| format!("Repository briefing stopped: {e}"))?
+        repository_briefing_read_blocking(
+            app.clone(),
+            app.state::<Db>(),
+            repository,
+            retry,
+            expected,
+        )
+    })
+    .await
+    .map_err(|e| format!("Repository briefing stopped: {e}"))?
 }
-fn repository_briefing_read_blocking(app: tauri::AppHandle, db: tauri::State<Db>, repository: String, retry: bool, expected: String) -> Result<View, String> {
-    let _guard = POLL.try_lock().map_err(|_| "Repository refresh running; try again shortly")?;
-    if !crate::visibility::connected_products(&db)?.iter().any(|p| p.repository == repository) { return Err("Repository is no longer connected".into()); }
+fn repository_briefing_read_blocking(
+    app: tauri::AppHandle,
+    db: tauri::State<Db>,
+    repository: String,
+    retry: bool,
+    expected: String,
+) -> Result<View, String> {
+    let _guard = POLL
+        .try_lock()
+        .map_err(|_| "Repository refresh running; try again shortly")?;
+    if !crate::visibility::connected_products(&db)?
+        .iter()
+        .any(|p| p.repository == repository)
+    {
+        return Err("Repository is no longer connected".into());
+    }
     let path = cache_path(&db, &repository)?;
     let mut s = source(&db, &repository)?;
-    if s.briefing.generated_at != expected { return Err("A newer briefing arrived. Read it before marking it read or retrying.".into()); }
+    if s.briefing.generated_at != expected {
+        return Err("A newer briefing arrived. Read it before marking it read or retrying.".into());
+    }
     if retry {
-        if !config(&db)?.1.briefings { return Err("Enable Dev briefings first".into()); }
-        if !crate::repository_monitor::should_assess(&s, true) { return Err("Refresh repository activity successfully before retrying".into()); }
+        if !config(&db)?.1.briefings {
+            return Err("Enable Dev briefings first".into());
+        }
+        if !crate::repository_monitor::should_assess(&s, true) {
+            return Err("Refresh repository activity successfully before retrying".into());
+        }
         s.briefing.attempted = crate::repository_monitor::fingerprint(&s);
         s.briefing.attempted_at = chrono::Utc::now().to_rfc3339();
         s.briefing.error = "Briefing in progress; retry if interrupted.".into();
-        write(&path,&serde_json::to_string_pretty(&s).map_err(|e|e.to_string())?)?;
-        match crate::repository_monitor::assess(&app,&s) {
-            Ok(text) => { s.briefing.text=text; s.briefing.generated_at=chrono::Utc::now().to_rfc3339(); s.briefing.fingerprint=s.briefing.attempted.clone(); s.briefing.error.clear(); s.briefing.unread=true; }
-            Err(error) => s.briefing.error=error,
+        write(
+            &path,
+            &serde_json::to_string_pretty(&s).map_err(|e| e.to_string())?,
+        )?;
+        match crate::repository_monitor::assess(&app, &s) {
+            Ok(text) => {
+                s.briefing.text = text;
+                s.briefing.generated_at = chrono::Utc::now().to_rfc3339();
+                s.briefing.fingerprint = s.briefing.attempted.clone();
+                s.briefing.error.clear();
+                s.briefing.unread = true;
+            }
+            Err(error) => s.briefing.error = error,
         }
-    } else { s.briefing.unread=false; }
-    write(&path,&serde_json::to_string_pretty(&s).map_err(|e|e.to_string())?)?;
+    } else {
+        s.briefing.unread = false;
+    }
+    write(
+        &path,
+        &serde_json::to_string_pretty(&s).map_err(|e| e.to_string())?,
+    )?;
     view(&db)
 }
 #[tauri::command(async)]
@@ -330,7 +473,9 @@ pub async fn issue_monitor_refresh(app: tauri::AppHandle) -> Result<View, String
         let db = app.state::<Db>();
         poll(&app, &db, true)?;
         view(&db)
-    }).await.map_err(|e| format!("Repository refresh stopped: {e}"))?
+    })
+    .await
+    .map_err(|e| format!("Repository refresh stopped: {e}"))?
 }
 pub fn install(app: &tauri::AppHandle) {
     let app = app.clone();
@@ -357,11 +502,17 @@ fn save_dispatches(db: &Db, rows: &[Dispatch]) -> Result<(), String> {
     )?;
     crate::inbox::dispatch_requests(db, rows)
 }
-pub fn dispatch_allowed(app: &tauri::AppHandle, node: i64, repository: &str, number: u64) -> Result<(), String> {
+pub fn dispatch_allowed(
+    app: &tauri::AppHandle,
+    node: i64,
+    repository: &str,
+    number: u64,
+) -> Result<(), String> {
     use crate::aiw::{assistant::ASSISTANT_ID, state::Workspace, tools::Permission};
     use std::sync::Arc;
     let cfg = config(&app.state::<Db>())?.1;
-    if !cfg.enabled || !cfg.dispatch_enabled
+    if !cfg.enabled
+        || !cfg.dispatch_enabled
         || !cfg
             .bindings
             .iter()
@@ -387,7 +538,9 @@ fn dispatch_source(app: &tauri::AppHandle, db: &Db, source: &Source) -> Result<(
     let mut rows = dispatches(db)?;
     for issue in source.items.iter().filter(|i| dispatchable(i)) {
         let number = issue["number"].as_u64().ok_or("Invalid issue number")?;
-        if !binding.includes(number) { continue; }
+        if !binding.includes(number) {
+            continue;
+        }
         let index = rows
             .iter()
             .position(|d| d.repository == source.repository && d.number == number)

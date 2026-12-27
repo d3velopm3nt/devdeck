@@ -1464,9 +1464,14 @@ pub fn aiw_app_status(ws: Ws, project_id: String) -> Option<super::tools::AppSta
 // ---------------------------------------------------------------------------
 
 #[tauri::command]
-pub fn aiw_conversations(ws: Ws, db: tauri::State<crate::db::Db>) -> Result<Vec<ConversationSummary>, String> {
+pub fn aiw_conversations(
+    ws: Ws,
+    db: tauri::State<crate::db::Db>,
+) -> Result<Vec<ConversationSummary>, String> {
     let convs = ws.convs()?;
-    for item in crate::work_conversations::subjects(&db)? { convs.for_work(&item)?; }
+    for item in crate::work_conversations::subjects(&db)? {
+        convs.for_work(&item)?;
+    }
     Ok(convs.list())
 }
 
@@ -1519,8 +1524,13 @@ pub async fn aiw_send_message(
     blocking(move || {
         let convs = workspace.convs()?;
         if let Some(work_item) = convs.load(&conversation_id)?.work_item {
-            let item = crate::work_conversations::subjects(&app.state::<crate::db::Db>())?.into_iter().find(|s|s.id==work_item).ok_or("Linked work item is unavailable. Refresh Work before sending.")?;
-            convs.update_meta(&conversation_id, |c| { c.context_edits.insert("work_item".into(), item.context); })?;
+            let item = crate::work_conversations::subjects(&app.state::<crate::db::Db>())?
+                .into_iter()
+                .find(|s| s.id == work_item)
+                .ok_or("Linked work item is unavailable. Refresh Work before sending.")?;
+            convs.update_meta(&conversation_id, |c| {
+                c.context_edits.insert("work_item".into(), item.context);
+            })?;
         }
         // Progress goes out on its own channel rather than through the event
         // bus: token deltas are not facts about the project, and a few hundred
@@ -1537,32 +1547,38 @@ pub async fn aiw_send_message(
     .await?
 }
 
-pub(crate) fn ensure_team_planner(workspace: &super::state::Workspace) -> Result<super::state::AgentDef, String> {
-        const ID: &str = "team-planner";
-        if workspace.agent(ID).is_none() {
-            let mut doc = workspace.agent_doc(super::assistant::ASSISTANT_ID)?;
-            doc.meta.id = ID.into();
-            doc.meta.name = "Team Builder".into();
-            doc.meta.role = "team-planner".into();
-            doc.meta.builtin = false;
-            doc.meta.skills.clear();
-            doc.meta.permissions.clear();
-            doc.body = "You are DevDeck's Team Builder. Help the user design an AI team from its goals, workload, and constraints. Use previous answers. Ask at most one focused question at a time and no more than two clarification rounds before proposing a useful first team. Propose roles, responsibilities, skills, tools, and reporting relationships. State assumptions. Treat a request to propose now as a request for a draft, not more questions. Never claim a team has been created or work has started. You plan only.".into();
-            workspace.save_agent(&doc)?;
-        }
-        let mut doc = workspace.agent_doc(ID)?;
-        if doc.meta.name == "Team Planner" {
-            doc.meta.name = "Team Builder".into();
-            doc.body = doc.body.replacen("DevDeck's Team Planner", "DevDeck's Team Builder", 1);
-            workspace.save_agent(&doc)?;
-        }
-        let mut planner = workspace.agent(ID).ok_or_else(|| "Team Builder could not be loaded.".to_string())?;
-        // The Chat model picker applies to planning as well as ordinary replies.
-        if let Some(assistant) = workspace.agent(super::assistant::ASSISTANT_ID) {
-            planner.provider = assistant.provider;
-            planner.model = assistant.model;
-        }
-        Ok(planner)
+pub(crate) fn ensure_team_planner(
+    workspace: &super::state::Workspace,
+) -> Result<super::state::AgentDef, String> {
+    const ID: &str = "team-planner";
+    if workspace.agent(ID).is_none() {
+        let mut doc = workspace.agent_doc(super::assistant::ASSISTANT_ID)?;
+        doc.meta.id = ID.into();
+        doc.meta.name = "Team Builder".into();
+        doc.meta.role = "team-planner".into();
+        doc.meta.builtin = false;
+        doc.meta.skills.clear();
+        doc.meta.permissions.clear();
+        doc.body = "You are DevDeck's Team Builder. Help the user design an AI team from its goals, workload, and constraints. Use previous answers. Ask at most one focused question at a time and no more than two clarification rounds before proposing a useful first team. Propose roles, responsibilities, skills, tools, and reporting relationships. State assumptions. Treat a request to propose now as a request for a draft, not more questions. Never claim a team has been created or work has started. You plan only.".into();
+        workspace.save_agent(&doc)?;
+    }
+    let mut doc = workspace.agent_doc(ID)?;
+    if doc.meta.name == "Team Planner" {
+        doc.meta.name = "Team Builder".into();
+        doc.body = doc
+            .body
+            .replacen("DevDeck's Team Planner", "DevDeck's Team Builder", 1);
+        workspace.save_agent(&doc)?;
+    }
+    let mut planner = workspace
+        .agent(ID)
+        .ok_or_else(|| "Team Builder could not be loaded.".to_string())?;
+    // The Chat model picker applies to planning as well as ordinary replies.
+    if let Some(assistant) = workspace.agent(super::assistant::ASSISTANT_ID) {
+        planner.provider = assistant.provider;
+        planner.model = assistant.model;
+    }
+    Ok(planner)
 }
 
 /// A dedicated, persisted planner persona. Planning never grants tool access.

@@ -1145,7 +1145,10 @@ pub struct ToolService {
 }
 
 impl ToolService {
-    pub fn with_feed_consumer(mut self, consumer: Option<crate::connector_model::FeedConsumer>) -> Self {
+    pub fn with_feed_consumer(
+        mut self,
+        consumer: Option<crate::connector_model::FeedConsumer>,
+    ) -> Self {
         self.feed_consumer = consumer;
         self
     }
@@ -1512,17 +1515,30 @@ impl ToolService {
         match call.tool.as_str() {
             TOOL_FEEDS => {
                 if call.action != "read" || call.args.as_object().map_or(true, |a| a.len() != 1) {
-                    return ToolResult::failed(call, "Feed cache only accepts read with connection_id");
+                    return ToolResult::failed(
+                        call,
+                        "Feed cache only accepts read with connection_id",
+                    );
                 }
-                let Some(id) = call.args.get("connection_id").and_then(|v| v.as_i64()).filter(|id| *id > 0) else {
+                let Some(id) = call
+                    .args
+                    .get("connection_id")
+                    .and_then(|v| v.as_i64())
+                    .filter(|id| *id > 0)
+                else {
                     return ToolResult::failed(call, "A positive feed connection_id is required");
                 };
-                let Some(read) = &self.feed_consumer else { return ToolResult::failed(call, "Feed cache is unavailable in this runtime"); };
+                let Some(read) = &self.feed_consumer else {
+                    return ToolResult::failed(call, "Feed cache is unavailable in this runtime");
+                };
                 match read(id, agent_id, &self.project_id) {
-                    Ok(snapshot) => match serde_json::to_string(&snapshot) { Ok(output) => ToolResult::ok(call, output), Err(_) => ToolResult::failed(call,"Cannot encode feed snapshot") },
-                    Err(error) => ToolResult::failed(call,error),
+                    Ok(snapshot) => match serde_json::to_string(&snapshot) {
+                        Ok(output) => ToolResult::ok(call, output),
+                        Err(_) => ToolResult::failed(call, "Cannot encode feed snapshot"),
+                    },
+                    Err(error) => ToolResult::failed(call, error),
                 }
-            },
+            }
             TOOL_FILES => self.files(call),
             TOOL_GIT => self.git(call),
             TOOL_TERMINAL => self.terminal(call),
@@ -1877,15 +1893,22 @@ mod tests {
     use super::*;
     use std::sync::Arc;
 
-    fn connector_feed_fixture() -> (Arc<std::sync::Mutex<rusqlite::Connection>>, crate::connector_model::FeedConsumer) {
+    fn connector_feed_fixture() -> (
+        Arc<std::sync::Mutex<rusqlite::Connection>>,
+        crate::connector_model::FeedConsumer,
+    ) {
         use crate::connector_model as model;
-        let db = Arc::new(std::sync::Mutex::new(rusqlite::Connection::open_in_memory().unwrap()));
+        let db = Arc::new(std::sync::Mutex::new(
+            rusqlite::Connection::open_in_memory().unwrap(),
+        ));
         model::save(&db.lock().unwrap(), &model::FeedConnection {
             id: 1, name: "Fixture news".into(), url: "https://example.org/feed".into(), state: "verified".into(), last_check: Some(123), access: vec![],
             entries: model::parse_feed("<rss><channel><item><title>Local fixture headline</title></item></channel></rss>").unwrap(), activity: vec![],
         }).unwrap();
         let reader_db = db.clone();
-        let consumer: model::FeedConsumer = Arc::new(move |id,agent,project| model::read_cached(&reader_db.lock().unwrap(),id,agent,project));
+        let consumer: model::FeedConsumer = Arc::new(move |id, agent, project| {
+            model::read_cached(&reader_db.lock().unwrap(), id, agent, project)
+        });
         (db, consumer)
     }
 
@@ -1893,51 +1916,110 @@ mod tests {
     fn connector_feed_requires_tool_permission_and_live_binding() {
         use crate::connector_model as model;
         let (db, consumer) = connector_feed_fixture();
-        let mut service = ToolService::new(std::env::temp_dir(), "p1", PermissionMatrix::default()).with_feed_consumer(Some(consumer));
-        let bus = EventBus::new(); let scope = EventScope::default();
-        let call = ToolCall::new(TOOL_FEEDS,"read",serde_json::json!({"connection_id":1}));
-        assert!(service.execute(&bus,"reader",&scope,&call,None).denied);
-        service.permissions.set("reader",TOOL_FEEDS,Permission::Read);
-        assert!(!service.execute(&bus,"reader",&scope,&call,None).ok);
+        let mut service = ToolService::new(std::env::temp_dir(), "p1", PermissionMatrix::default())
+            .with_feed_consumer(Some(consumer));
+        let bus = EventBus::new();
+        let scope = EventScope::default();
+        let call = ToolCall::new(TOOL_FEEDS, "read", serde_json::json!({"connection_id":1}));
+        assert!(service.execute(&bus, "reader", &scope, &call, None).denied);
+        service
+            .permissions
+            .set("reader", TOOL_FEEDS, Permission::Read);
+        assert!(!service.execute(&bus, "reader", &scope, &call, None).ok);
         {
-            let conn=db.lock().unwrap(); let mut feed=model::get(&conn,1).unwrap();
-            feed.access.push(model::Access{scope:"project".into(),id:"p1".into(),capability:"feed.read".into()}); model::save(&conn,&feed).unwrap();
+            let conn = db.lock().unwrap();
+            let mut feed = model::get(&conn, 1).unwrap();
+            feed.access.push(model::Access {
+                scope: "project".into(),
+                id: "p1".into(),
+                capability: "feed.read".into(),
+            });
+            model::save(&conn, &feed).unwrap();
         }
-        let result=service.execute(&bus,"reader",&scope,&call,None);
-        assert!(result.ok); assert!(result.output.contains("Local fixture headline")); assert!(result.changed_files.is_empty());
-        assert!(!serde_json::to_string(&bus.history(None,100)).unwrap().contains("Local fixture headline"), "activity must redact feed content");
-        for action in ["pause","disconnect","reconnect"] {
-            let conn=db.lock().unwrap(); let mut feed=model::get(&conn,1).unwrap(); model::transition(&mut feed,action).unwrap(); model::save(&conn,&feed).unwrap(); drop(conn);
-            assert!(!service.execute(&bus,"reader",&scope,&call,None).ok,"{action} must not retain effective access");
+        let result = service.execute(&bus, "reader", &scope, &call, None);
+        assert!(result.ok);
+        assert!(result.output.contains("Local fixture headline"));
+        assert!(result.changed_files.is_empty());
+        assert!(
+            !serde_json::to_string(&bus.history(None, 100))
+                .unwrap()
+                .contains("Local fixture headline"),
+            "activity must redact feed content"
+        );
+        for action in ["pause", "disconnect", "reconnect"] {
+            let conn = db.lock().unwrap();
+            let mut feed = model::get(&conn, 1).unwrap();
+            model::transition(&mut feed, action).unwrap();
+            model::save(&conn, &feed).unwrap();
+            drop(conn);
+            assert!(
+                !service.execute(&bus, "reader", &scope, &call, None).ok,
+                "{action} must not retain effective access"
+            );
         }
-        let write=ToolCall::new(TOOL_FEEDS,"delete-cache",serde_json::json!({"connection_id":1}));
-        assert!(service.execute(&bus,"reader",&scope,&write,None).denied);
+        let write = ToolCall::new(
+            TOOL_FEEDS,
+            "delete-cache",
+            serde_json::json!({"connection_id":1}),
+        );
+        assert!(service.execute(&bus, "reader", &scope, &write, None).denied);
     }
 
     #[test]
     fn connector_feed_uses_runtime_identity_and_preserves_approval_gate() {
         use crate::connector_model as model;
-        let (db,consumer)=connector_feed_fixture();
+        let (db, consumer) = connector_feed_fixture();
         {
-            let conn=db.lock().unwrap();let mut f=model::get(&conn,1).unwrap();
-            f.access.push(model::Access{scope:"agent".into(),id:"victim".into(),capability:"feed.read".into()});
-            f.access.push(model::Access{scope:"project".into(),id:"other-project".into(),capability:"feed.read".into()}); model::save(&conn,&f).unwrap();
+            let conn = db.lock().unwrap();
+            let mut f = model::get(&conn, 1).unwrap();
+            f.access.push(model::Access {
+                scope: "agent".into(),
+                id: "victim".into(),
+                capability: "feed.read".into(),
+            });
+            f.access.push(model::Access {
+                scope: "project".into(),
+                id: "other-project".into(),
+                capability: "feed.read".into(),
+            });
+            model::save(&conn, &f).unwrap();
         }
-        let mut matrix=PermissionMatrix::default();matrix.set("reader",TOOL_FEEDS,Permission::Read);
-        let mut service=ToolService::new(std::env::temp_dir(),"p1",matrix).with_feed_consumer(Some(consumer));
-        let bus=EventBus::new();let scope=EventScope{agent_id:Some("victim".into()),project_id:Some("other-project".into()),..Default::default()};
-        let call=ToolCall::new(TOOL_FEEDS,"read",serde_json::json!({"connection_id":1}));
-        assert!(!service.execute(&bus,"reader",&scope,&call,None).ok);
-        let spoof=ToolCall::new(TOOL_FEEDS,"read",serde_json::json!({"connection_id":1,"agent_id":"victim"}));
-        assert!(!service.execute(&bus,"reader",&scope,&spoof,None).ok);
+        let mut matrix = PermissionMatrix::default();
+        matrix.set("reader", TOOL_FEEDS, Permission::Read);
+        let mut service =
+            ToolService::new(std::env::temp_dir(), "p1", matrix).with_feed_consumer(Some(consumer));
+        let bus = EventBus::new();
+        let scope = EventScope {
+            agent_id: Some("victim".into()),
+            project_id: Some("other-project".into()),
+            ..Default::default()
+        };
+        let call = ToolCall::new(TOOL_FEEDS, "read", serde_json::json!({"connection_id":1}));
+        assert!(!service.execute(&bus, "reader", &scope, &call, None).ok);
+        let spoof = ToolCall::new(
+            TOOL_FEEDS,
+            "read",
+            serde_json::json!({"connection_id":1,"agent_id":"victim"}),
+        );
+        assert!(!service.execute(&bus, "reader", &scope, &spoof, None).ok);
         {
-            let conn=db.lock().unwrap();let mut f=model::get(&conn,1).unwrap();
-            f.access.push(model::Access{scope:"agent".into(),id:"reader".into(),capability:"feed.read".into()});model::save(&conn,&f).unwrap();
+            let conn = db.lock().unwrap();
+            let mut f = model::get(&conn, 1).unwrap();
+            f.access.push(model::Access {
+                scope: "agent".into(),
+                id: "reader".into(),
+                capability: "feed.read".into(),
+            });
+            model::save(&conn, &f).unwrap();
         }
-        assert!(service.execute(&bus,"reader",&scope,&call,None).ok);
-        service.permissions.set("reader",TOOL_FEEDS,Permission::Approval);
-        assert!(service.execute(&bus,"reader",&scope,&call,None).denied);
-        assert!(super::super::state::default_agents().iter().all(|a| !a.permissions.contains_key(TOOL_FEEDS)));
+        assert!(service.execute(&bus, "reader", &scope, &call, None).ok);
+        service
+            .permissions
+            .set("reader", TOOL_FEEDS, Permission::Approval);
+        assert!(service.execute(&bus, "reader", &scope, &call, None).denied);
+        assert!(super::super::state::default_agents()
+            .iter()
+            .all(|a| !a.permissions.contains_key(TOOL_FEEDS)));
     }
 
     struct Tmp(PathBuf);

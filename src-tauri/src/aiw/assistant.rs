@@ -525,25 +525,50 @@ impl Conversations {
         id: &str,
         change: impl FnOnce(&mut ConversationMeta),
     ) -> Result<ConversationMeta, String> {
-        self.try_update_meta(id, |conv| { change(conv); Ok(()) })
+        self.try_update_meta(id, |conv| {
+            change(conv);
+            Ok(())
+        })
     }
-    pub fn try_update_meta(&self,id:&str,change:impl FnOnce(&mut ConversationMeta)->Result<(),String>)->Result<ConversationMeta,String>{
-        let _gate=writing();let mut conv=self.load(id)?;change(&mut conv)?;self.save(&conv)?;Ok(conv)
+    pub fn try_update_meta(
+        &self,
+        id: &str,
+        change: impl FnOnce(&mut ConversationMeta) -> Result<(), String>,
+    ) -> Result<ConversationMeta, String> {
+        let _gate = writing();
+        let mut conv = self.load(id)?;
+        change(&mut conv)?;
+        self.save(&conv)?;
+        Ok(conv)
     }
 
     /// One persistent conversation per work item, under the existing write gate.
-    pub fn for_work(&self, item: &crate::work_conversations::Subject) -> Result<ConversationMeta, String> {
+    pub fn for_work(
+        &self,
+        item: &crate::work_conversations::Subject,
+    ) -> Result<ConversationMeta, String> {
         let _gate = writing();
-        if let Some(existing) = self.list().into_iter().find(|c| c.work_item.as_deref() == Some(&item.id)) {
+        if let Some(existing) = self
+            .list()
+            .into_iter()
+            .find(|c| c.work_item.as_deref() == Some(&item.id))
+        {
             return self.load(&existing.id);
         }
         let now = now_iso();
         let meta = ConversationMeta {
-            id: new_id("conv"), title: item.title.clone(),
-            started_at: now.clone(), updated_at: now,
+            id: new_id("conv"),
+            title: item.title.clone(),
+            started_at: now.clone(),
+            updated_at: now,
             project_id: (item.node > 0).then(|| item.node.to_string()),
             work_item: Some(item.id.clone()),
-            messages: vec![ChatMessage::note("work-item", "work.source", true, item.source.clone())],
+            messages: vec![ChatMessage::note(
+                "work-item",
+                "work.source",
+                true,
+                item.source.clone(),
+            )],
             ..Default::default()
         };
         self.save(&meta)?;
@@ -1057,7 +1082,18 @@ impl Assistant {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub fn send_with_context(ws:&Arc<Workspace>,convs:&Conversations,id:&str,text:&str,sink:ChatSink,persona:&Persona,context:&str,echo:bool)->Result<AssistantReply,String>{Self::turn(ws,convs,id,text,sink,persona,echo,context)}
+    pub fn send_with_context(
+        ws: &Arc<Workspace>,
+        convs: &Conversations,
+        id: &str,
+        text: &str,
+        sink: ChatSink,
+        persona: &Persona,
+        context: &str,
+        echo: bool,
+    ) -> Result<AssistantReply, String> {
+        Self::turn(ws, convs, id, text, sink, persona, echo, context)
+    }
 
     #[allow(clippy::too_many_arguments)]
     fn turn(
@@ -1085,7 +1121,12 @@ impl Assistant {
         // Conversation agents keep their launch configuration across turns and reloads.
         // A manager turn is a separate run: its current coordination context must stay live.
         let snapshot_key = crate::chat_contract::snapshot_key(&conv, persona);
-        let (mut pinned_agent, pinned_system): (super::state::AgentDef, String) = crate::agent_library::snapshot(convs.store().root(), &snapshot_key, &(agent.clone(), persona.system.clone()))?;
+        let (mut pinned_agent, pinned_system): (super::state::AgentDef, String) =
+            crate::agent_library::snapshot(
+                convs.store().root(),
+                &snapshot_key,
+                &(agent.clone(), persona.system.clone()),
+            )?;
         // Snapshotting configuration must never restore revoked permissions.
         pinned_agent.permissions = agent.permissions;
         let agent = pinned_agent;
@@ -2719,7 +2760,13 @@ impl Assistant {
         };
 
         if let Some(work) = conv.context_edits.get("work_item") {
-            add("work_item", "Linked work item", "work records", "project", work.clone());
+            add(
+                "work_item",
+                "Linked work item",
+                "work records",
+                "project",
+                work.clone(),
+            );
         }
         let profile = convs.store().profile();
         if !profile.body.trim().is_empty() || !profile.meta.preferences.is_empty() {
@@ -3190,16 +3237,29 @@ mod tests {
     fn work_conversation_is_reused_without_replacing_user_messages() {
         let t = Tmp::new("work-conversation");
         let c = convs(&t);
-        let subject = crate::work_conversations::Subject { id:"github:owner/repo:42".into(), title:"Issue title".into(), node:3, source:"Recorded source".into(), context:"Current steps".into() };
+        let subject = crate::work_conversations::Subject {
+            id: "github:owner/repo:42".into(),
+            title: "Issue title".into(),
+            node: 3,
+            source: "Recorded source".into(),
+            context: "Current steps".into(),
+        };
         let first = c.for_work(&subject).unwrap();
-        c.update_meta(&first.id, |m| m.messages.push(ChatMessage::said(Speaker::User,"Keep my reply"))).unwrap();
+        c.update_meta(&first.id, |m| {
+            m.messages
+                .push(ChatMessage::said(Speaker::User, "Keep my reply"))
+        })
+        .unwrap();
         let second = c.for_work(&subject).unwrap();
-        assert_eq!(first.id,second.id);
-        assert_eq!(second.messages.len(),2);
-        assert_eq!(second.messages[1].text,"Keep my reply");
-        assert_eq!(c.list()[0].work_item.as_deref(),Some(subject.id.as_str()));
-        let other = crate::work_conversations::Subject { id:"github:owner/repo:43".into(), ..subject };
-        assert_ne!(c.for_work(&other).unwrap().id,first.id);
+        assert_eq!(first.id, second.id);
+        assert_eq!(second.messages.len(), 2);
+        assert_eq!(second.messages[1].text, "Keep my reply");
+        assert_eq!(c.list()[0].work_item.as_deref(), Some(subject.id.as_str()));
+        let other = crate::work_conversations::Subject {
+            id: "github:owner/repo:43".into(),
+            ..subject
+        };
+        assert_ne!(c.for_work(&other).unwrap().id, first.id);
     }
 
     #[test]

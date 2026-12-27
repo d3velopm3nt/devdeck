@@ -74,9 +74,18 @@ pub(crate) fn team_connection(root: &std::path::Path) -> Result<rusqlite::Connec
     db.execute_batch("CREATE TABLE IF NOT EXISTS reusable_teams (id TEXT PRIMARY KEY, definition TEXT NOT NULL); CREATE TABLE IF NOT EXISTS team_build_requests (id TEXT PRIMARY KEY, request TEXT NOT NULL, result TEXT NOT NULL);").map_err(|e| e.to_string())?;
     let legacy = root.join("library/teams.json");
     if legacy.exists() {
-        let teams: Vec<Team> = serde_json::from_slice(&fs::read(legacy).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        let teams: Vec<Team> =
+            serde_json::from_slice(&fs::read(legacy).map_err(|e| e.to_string())?)
+                .map_err(|e| e.to_string())?;
         for team in teams {
-            db.execute("INSERT OR IGNORE INTO reusable_teams(id,definition) VALUES (?1,?2)", rusqlite::params![team.id, serde_json::to_string(&team).map_err(|e| e.to_string())?]).map_err(|e| e.to_string())?;
+            db.execute(
+                "INSERT OR IGNORE INTO reusable_teams(id,definition) VALUES (?1,?2)",
+                rusqlite::params![
+                    team.id,
+                    serde_json::to_string(&team).map_err(|e| e.to_string())?
+                ],
+            )
+            .map_err(|e| e.to_string())?;
         }
     }
     Ok(db)
@@ -86,12 +95,21 @@ pub(crate) fn team_connection(root: &std::path::Path) -> Result<rusqlite::Connec
 pub fn reusable_teams_list() -> Result<Vec<Team>, String> {
     let store = crate::aiw::personal::PersonalStore::open()?;
     let db = team_connection(store.root())?;
-    let mut query = db.prepare("SELECT definition FROM reusable_teams ORDER BY id").map_err(|e| e.to_string())?;
-    let rows = query.query_map([], |row| row.get::<_, String>(0)).map_err(|e| e.to_string())?;
-    rows.map(|row| serde_json::from_str(&row.map_err(|e| e.to_string())?).map_err(|e| e.to_string())).collect()
+    let mut query = db
+        .prepare("SELECT definition FROM reusable_teams ORDER BY id")
+        .map_err(|e| e.to_string())?;
+    let rows = query
+        .query_map([], |row| row.get::<_, String>(0))
+        .map_err(|e| e.to_string())?;
+    rows.map(|row| {
+        serde_json::from_str(&row.map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    })
+    .collect()
 }
 pub fn validate_worker(handle: &str) -> Result<(), String> {
-    if handle.starts_with("agent:") { return crate::native_workflow::definition(handle).map(|_| ()); }
+    if handle.starts_with("agent:") {
+        return crate::native_workflow::definition(handle).map(|_| ());
+    }
     if !team_library_model::valid_id(handle) {
         return Err(format!("Invalid agent handle '{handle}'."));
     }
@@ -133,11 +151,26 @@ pub fn reusable_team_save(mut team: Team) -> Result<Team, String> {
     }
     let store = crate::aiw::personal::PersonalStore::open()?;
     let mut db = team_connection(store.root())?;
-    let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate).map_err(|e| e.to_string())?;
+    let tx = db
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(|e| e.to_string())?;
     use rusqlite::OptionalExtension;
-    let existing: Option<String> = tx.query_row("SELECT definition FROM reusable_teams WHERE id=?1", [&team.id], |row| row.get(0)).optional().map_err(|e| e.to_string())?;
-    let revision = existing.map(|raw| serde_json::from_str::<Team>(&raw).map(|t| t.revision)).transpose().map_err(|e| e.to_string())?.unwrap_or(0);
-    if revision != team.revision { return Err("This team changed. Reload before saving.".into()); }
+    let existing: Option<String> = tx
+        .query_row(
+            "SELECT definition FROM reusable_teams WHERE id=?1",
+            [&team.id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    let revision = existing
+        .map(|raw| serde_json::from_str::<Team>(&raw).map(|t| t.revision))
+        .transpose()
+        .map_err(|e| e.to_string())?
+        .unwrap_or(0);
+    if revision != team.revision {
+        return Err("This team changed. Reload before saving.".into());
+    }
     team.revision += 1;
     tx.execute("INSERT INTO reusable_teams(id,definition) VALUES (?1,?2) ON CONFLICT(id) DO UPDATE SET definition=excluded.definition", rusqlite::params![team.id, serde_json::to_string(&team).map_err(|e| e.to_string())?]).map_err(|e| e.to_string())?;
     tx.commit().map_err(|e| e.to_string())?;

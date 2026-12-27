@@ -175,16 +175,30 @@ pub fn send(
     }
     let all = messages(dir)?;
     if let Some(parent_id) = &draft.reply_to {
-        let parent = all.iter().find(|m| &m.id == parent_id).ok_or("The message being answered does not exist.")?;
-        if draft.team_id.as_ref().is_some_and(|v| Some(v) != parent.team_id.as_ref())
-            || draft.task_id.as_ref().is_some_and(|v| Some(v) != parent.task_id.as_ref()) {
+        let parent = all
+            .iter()
+            .find(|m| &m.id == parent_id)
+            .ok_or("The message being answered does not exist.")?;
+        if draft
+            .team_id
+            .as_ref()
+            .is_some_and(|v| Some(v) != parent.team_id.as_ref())
+            || draft
+                .task_id
+                .as_ref()
+                .is_some_and(|v| Some(v) != parent.task_id.as_ref())
+        {
             return Err("A reply must keep the original team and task.".into());
         }
         draft.team_id = parent.team_id.clone();
         draft.task_id = parent.task_id.clone();
     }
     if draft.team_id.as_ref().is_some_and(|id| !valid_handle(id))
-        || draft.task_id.as_ref().is_some_and(|id| id.is_empty() || id.len() > 240 || id.chars().any(char::is_control)) {
+        || draft
+            .task_id
+            .as_ref()
+            .is_some_and(|id| id.is_empty() || id.len() > 240 || id.chars().any(char::is_control))
+    {
         return Err("Invalid team or task reference.".into());
     }
     let key = serde_json::to_vec(&(from, &draft)).map_err(|e| e.to_string())?;
@@ -264,10 +278,17 @@ mod tests {
     use super::*;
     #[test]
     fn linked_reply_inherits_context_and_cannot_switch_teams() {
-        let d = dir(); let (a, b) = profiles();
-        let mut request = draft(); request.team_id = Some("research".into()); request.task_id = Some("local:task-one".into());
+        let d = dir();
+        let (a, b) = profiles();
+        let mut request = draft();
+        request.team_id = Some("research".into());
+        request.task_id = Some("local:task-one".into());
         let first = send(&d, "life", &a, &b, request).unwrap();
-        let mut response = draft(); response.to = "life".into(); response.kind = "reply".into(); response.reply_to = Some(first.id.clone()); response.team_id = Some("other-team".into());
+        let mut response = draft();
+        response.to = "life".into();
+        response.kind = "reply".into();
+        response.reply_to = Some(first.id.clone());
+        response.team_id = Some("other-team".into());
         assert!(send(&d, "business", &b, &a, response.clone()).is_err());
         response.team_id = None;
         let sent = send(&d, "business", &b, &a, response.clone()).unwrap();
@@ -276,26 +297,32 @@ mod tests {
         assert_eq!(send(&d, "business", &b, &a, response).unwrap().id, sent.id);
         let reopened = messages(&d).unwrap();
         assert_eq!(reopened.len(), 2);
-        assert!(reopened.iter().all(|m| m.team_id.as_deref() == Some("research")));
+        assert!(reopened
+            .iter()
+            .all(|m| m.team_id.as_deref() == Some("research")));
         fs::remove_dir_all(d).unwrap();
     }
     #[test]
     fn legacy_messages_remain_unscoped() {
         let raw = serde_json::json!({"id":"old","from":"life","to":"business","kind":"request","subject":"Old request","body":"Keep this","reply_to":null,"created_at":"2026-01-01T00:00:00Z","depth":0});
         let message: Message = serde_json::from_value(raw).unwrap();
-        assert!(message.team_id.is_none()); assert!(message.task_id.is_none());
+        assert!(message.team_id.is_none());
+        assert!(message.task_id.is_none());
         let serialized = serde_json::to_value(draft()).unwrap();
         assert!(serialized.get("team_id").is_none());
         assert!(serialized.get("task_id").is_none());
     }
     #[test]
     fn identical_requests_to_different_teams_are_distinct() {
-        let d = dir(); let (a, b) = profiles(); let mut request = draft();
+        let d = dir();
+        let (a, b) = profiles();
+        let mut request = draft();
         request.team_id = Some("research".into());
         let first = send(&d, "life", &a, &b, request.clone()).unwrap();
         request.team_id = Some("engineering".into());
         let second = send(&d, "life", &a, &b, request).unwrap();
-        assert_ne!(first.id, second.id); assert_eq!(messages(&d).unwrap().len(), 2);
+        assert_ne!(first.id, second.id);
+        assert_eq!(messages(&d).unwrap().len(), 2);
         fs::remove_dir_all(d).unwrap();
     }
     fn profiles() -> (Profile, Profile) {
@@ -327,7 +354,8 @@ mod tests {
     }
     fn draft() -> Draft {
         Draft {
-            team_id: None, task_id: None,
+            team_id: None,
+            task_id: None,
             to: "business".into(),
             kind: "request".into(),
             subject: "Tomorrow's priorities".into(),
@@ -348,7 +376,8 @@ mod tests {
             &b,
             &a,
             Draft {
-                team_id: None, task_id: None,
+                team_id: None,
+                task_id: None,
                 to: "life".into(),
                 kind: "reply".into(),
                 subject: "Plan".into(),
@@ -369,7 +398,8 @@ mod tests {
         let (a, b) = profiles();
         let first = send(&d, "life", &a, &b, draft()).unwrap();
         let reply = Draft {
-            team_id: None, task_id: None,
+            team_id: None,
+            task_id: None,
             to: "life".into(),
             kind: "reply".into(),
             subject: "Plan".into(),
@@ -404,7 +434,8 @@ mod tests {
                 sender,
                 recipient,
                 Draft {
-                    team_id: None, task_id: None,
+                    team_id: None,
+                    task_id: None,
                     to: to.into(),
                     kind: "reply".into(),
                     subject: format!("Response {depth}"),

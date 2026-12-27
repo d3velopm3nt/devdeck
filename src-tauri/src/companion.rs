@@ -402,7 +402,10 @@ fn route(
         let workflows = crate::folder_workflows::snapshot(&db);
         let intake = crate::issue_monitor::view(&db).ok();
         let notifications = crate::notifications::list(&db.conn())?;
-        let (inbox_requests, inbox_error) = match crate::inbox::requests(&db) { Ok(rows) => (rows, String::new()), Err(error) => (vec![], error) };
+        let (inbox_requests, inbox_error) = match crate::inbox::requests(&db) {
+            Ok(rows) => (rows, String::new()),
+            Err(error) => (vec![], error),
+        };
         let summaries = convs.list();
         // Initial paint contains only the newest rooms and 30 recent messages.
         let recent: Vec<_> = summaries.iter().take(5).filter_map(|s| convs.load(&s.id).ok()).map(|c| json!({"id":c.id,"messages":c.messages.iter().rev().take(30).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>() })).collect();

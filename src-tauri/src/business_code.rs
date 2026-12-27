@@ -124,8 +124,14 @@ pub fn example_repos() -> Vec<Repo> {
 
 pub(crate) fn list_github(token: &str) -> Result<RepoList, String> {
     let get = |url: &str| -> Result<serde_json::Value, String> {
-        let endpoint=url.strip_prefix("https://api.github.com/").ok_or("Invalid GitHub endpoint")?;
-        crate::github_transport::request_with_token(endpoint,std::time::Duration::from_secs(30),token)
+        let endpoint = url
+            .strip_prefix("https://api.github.com/")
+            .ok_or("Invalid GitHub endpoint")?;
+        crate::github_transport::request_with_token(
+            endpoint,
+            std::time::Duration::from_secs(30),
+            token,
+        )
     };
     let me = get("https://api.github.com/user")?;
     let login = me

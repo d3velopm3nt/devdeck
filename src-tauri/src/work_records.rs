@@ -2,8 +2,8 @@
 //! Legacy work and GitHub snapshots remain their own source records.
 use crate::{db::Db, folder_workflows};
 use serde::{Deserialize, Serialize};
-use tauri::Manager;
 use std::{fs, io::Write, path::Path, sync::Mutex};
+use tauri::Manager;
 
 static WRITE: Mutex<()> = Mutex::new(());
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -116,8 +116,14 @@ fn update(records: &mut Vec<Record>, mut record: Record, expected: u64) -> Resul
     Ok(record)
 }
 pub(crate) fn contains(conn: &rusqlite::Connection, id: &str) -> Result<bool, String> {
-    let root = crate::db::setting_get_conn(conn, crate::vault::ROOT_KEY)?.filter(|s| !s.trim().is_empty()).ok_or("Choose a DevDeck vault first.")?;
-    Ok(read(&std::path::PathBuf::from(root).join(".devdeck/work-items.json"))?.iter().any(|r| r.id == id))
+    let root = crate::db::setting_get_conn(conn, crate::vault::ROOT_KEY)?
+        .filter(|s| !s.trim().is_empty())
+        .ok_or("Choose a DevDeck vault first.")?;
+    Ok(
+        read(&std::path::PathBuf::from(root).join(".devdeck/work-items.json"))?
+            .iter()
+            .any(|r| r.id == id),
+    )
 }
 fn path(db: &Db) -> Result<std::path::PathBuf, String> {
     Ok(crate::visibility::root(db)?.join(".devdeck/work-items.json"))
@@ -126,7 +132,9 @@ fn path(db: &Db) -> Result<std::path::PathBuf, String> {
 pub fn work_records_list(db: tauri::State<Db>) -> Result<Vec<Record>, String> {
     all(&db)
 }
-pub(crate) fn all(db: &Db) -> Result<Vec<Record>, String> { read(&path(db)?) }
+pub(crate) fn all(db: &Db) -> Result<Vec<Record>, String> {
+    read(&path(db)?)
+}
 #[tauri::command(async)]
 pub fn work_record_save(
     app: tauri::AppHandle,
@@ -143,14 +151,22 @@ pub fn work_record_save(
         return Err("Use Complete work item to review scope and close the linked issue.".into());
     }
     if let Some(old) = previous {
-        if old.status == "completed" && (record.status != "completed" || record.source_url != old.source_url || record.node != old.node) {
+        if old.status == "completed"
+            && (record.status != "completed"
+                || record.source_url != old.source_url
+                || record.node != old.node)
+        {
             return Err("Completed work retains its source and project. Create a new request for additional work.".into());
         }
     }
     let mut record = record;
-    record.completion_note = previous.map(|r| r.completion_note.clone()).unwrap_or_default();
+    record.completion_note = previous
+        .map(|r| r.completion_note.clone())
+        .unwrap_or_default();
     record.github_sync = previous.map(|r| r.github_sync.clone()).unwrap_or_default();
-    record.github_sync_error = previous.map(|r| r.github_sync_error.clone()).unwrap_or_default();
+    record.github_sync_error = previous
+        .map(|r| r.github_sync_error.clone())
+        .unwrap_or_default();
     let saved = update(&mut records, record, expected)?;
     write(&p, &records)?;
     crate::aiw::events::say(
@@ -249,16 +265,26 @@ mod tests {
     }
     #[test]
     fn failed_issue_sync_is_durable_and_retry_keeps_local_completion() {
-        let dir = std::env::temp_dir().join(format!("devdeck-sync-test-{}-{}",std::process::id(),chrono::Utc::now().timestamp_nanos_opt().unwrap()));
+        let dir = std::env::temp_dir().join(format!(
+            "devdeck-sync-test-{}-{}",
+            std::process::id(),
+            chrono::Utc::now().timestamp_nanos_opt().unwrap()
+        ));
         let file = dir.join("items.json");
-        let mut row = item(); row.status="completed".into();row.github_sync="pending".into();row.source_url="https://github.com/owner/repo/issues/37".into();
-        let mut records=vec![row];
-        let failed=sync_record_with(&file,&mut records,0,|_|Err("No network".into())).unwrap();
-        assert_eq!(failed.status,"completed"); assert_eq!(failed.github_sync,"failed");
-        assert_eq!(read(&file).unwrap()[0].github_sync_error,"No network");
-        let closed=sync_record_with(&file,&mut records,0,|_|Ok(())).unwrap();
-        assert_eq!(closed.github_sync,"closed");assert!(closed.github_sync_error.is_empty());
-        sync_record_with(&file,&mut records,0,|_|panic!("already confirmed")).unwrap();
+        let mut row = item();
+        row.status = "completed".into();
+        row.github_sync = "pending".into();
+        row.source_url = "https://github.com/owner/repo/issues/37".into();
+        let mut records = vec![row];
+        let failed =
+            sync_record_with(&file, &mut records, 0, |_| Err("No network".into())).unwrap();
+        assert_eq!(failed.status, "completed");
+        assert_eq!(failed.github_sync, "failed");
+        assert_eq!(read(&file).unwrap()[0].github_sync_error, "No network");
+        let closed = sync_record_with(&file, &mut records, 0, |_| Ok(())).unwrap();
+        assert_eq!(closed.github_sync, "closed");
+        assert!(closed.github_sync_error.is_empty());
+        sync_record_with(&file, &mut records, 0, |_| panic!("already confirmed")).unwrap();
         std::fs::remove_dir_all(dir).unwrap();
     }
     #[test]
@@ -289,11 +315,21 @@ mod tests {
 }
 
 #[derive(Clone, Deserialize)]
-pub struct Exclusion { pub node: i64, pub workflow: String, pub step: String }
+pub struct Exclusion {
+    pub node: i64,
+    pub workflow: String,
+    pub step: String,
+}
 
 pub(crate) fn ensure_open(db: &Db, node: i64, workflow: &str, url: &str) -> Result<(), String> {
-    if read(&path(db)?)?.iter().any(|r| r.status == "completed" &&
-        (r.id == format!("workflow:{node}:{workflow}") || (!url.is_empty() && r.source_url == url) || r.runs.iter().any(|l| l.node == node && l.workflow == workflow))) {
+    if read(&path(db)?)?.iter().any(|r| {
+        r.status == "completed"
+            && (r.id == format!("workflow:{node}:{workflow}")
+                || (!url.is_empty() && r.source_url == url)
+                || r.runs
+                    .iter()
+                    .any(|l| l.node == node && l.workflow == workflow))
+    }) {
         return Err("This work item is completed. Start a new request for additional work.".into());
     }
     Ok(())
@@ -303,75 +339,142 @@ fn linked_runs(db: &Db, record: &Record) -> Result<Vec<RunLink>, String> {
     let mut links = record.runs.clone();
     if let Some(reference) = record.id.strip_prefix("workflow:") {
         if let Some((node, workflow)) = reference.split_once(':') {
-            links.push(RunLink { node:node.parse().map_err(|_| "Invalid workflow link.")?, workflow:workflow.into(), template:String::new() });
+            links.push(RunLink {
+                node: node.parse().map_err(|_| "Invalid workflow link.")?,
+                workflow: workflow.into(),
+                template: String::new(),
+            });
         }
     }
     if !record.source_url.is_empty() {
         let snapshot = folder_workflows::snapshot(db);
-        if snapshot["warnings"].as_array().is_some_and(|w| !w.is_empty()) { return Err("Resolve unreadable workflow history before completing work.".into()); }
+        if snapshot["warnings"]
+            .as_array()
+            .is_some_and(|w| !w.is_empty())
+        {
+            return Err("Resolve unreadable workflow history before completing work.".into());
+        }
         for item in snapshot["items"].as_array().into_iter().flatten() {
             if item["definition"]["ticket_url"].as_str() == Some(&record.source_url) {
-                links.push(RunLink { node:item["node"].as_i64().ok_or("Invalid workflow node")?, workflow:item["id"].as_str().ok_or("Invalid workflow ID")?.into(), template:String::new() });
+                links.push(RunLink {
+                    node: item["node"].as_i64().ok_or("Invalid workflow node")?,
+                    workflow: item["id"].as_str().ok_or("Invalid workflow ID")?.into(),
+                    template: String::new(),
+                });
             }
         }
     }
-    links.sort_by(|a,b| (a.node,&a.workflow).cmp(&(b.node,&b.workflow)));
-    links.dedup_by(|a,b| a.node == b.node && a.workflow == b.workflow);
+    links.sort_by(|a, b| (a.node, &a.workflow).cmp(&(b.node, &b.workflow)));
+    links.dedup_by(|a, b| a.node == b.node && a.workflow == b.workflow);
     Ok(links)
 }
 
 fn sync_record(p: &Path, records: &mut [Record], index: usize) -> Result<Record, String> {
     sync_record_with(p, records, index, crate::github_completion::close)
 }
-fn sync_record_with(p: &Path, records: &mut [Record], index: usize, close: impl FnOnce(&str) -> Result<(), String>) -> Result<Record, String> {
-    if records[index].github_sync == "closed" { return Ok(records[index].clone()); }
+fn sync_record_with(
+    p: &Path,
+    records: &mut [Record],
+    index: usize,
+    close: impl FnOnce(&str) -> Result<(), String>,
+) -> Result<Record, String> {
+    if records[index].github_sync == "closed" {
+        return Ok(records[index].clone());
+    }
     match close(&records[index].source_url) {
-        Ok(()) => { records[index].github_sync = "closed".into(); records[index].github_sync_error.clear(); }
-        Err(error) => { records[index].github_sync = "failed".into(); records[index].github_sync_error = error; }
+        Ok(()) => {
+            records[index].github_sync = "closed".into();
+            records[index].github_sync_error.clear();
+        }
+        Err(error) => {
+            records[index].github_sync = "failed".into();
+            records[index].github_sync_error = error;
+        }
     }
     records[index].revision += 1;
     write(p, records)?;
     Ok(records[index].clone())
 }
 
-fn complete_blocking(app: tauri::AppHandle, db: tauri::State<Db>, mut record: Record, expected: u64, exclusions: Vec<Exclusion>, reason: String) -> Result<Record, String> {
+fn complete_blocking(
+    app: tauri::AppHandle,
+    db: tauri::State<Db>,
+    mut record: Record,
+    expected: u64,
+    exclusions: Vec<Exclusion>,
+    reason: String,
+) -> Result<Record, String> {
     let _guard = WRITE.lock().map_err(|e| e.to_string())?;
-    if reason.trim().is_empty() { return Err("Record how the request's acceptance criteria were met.".into()); }
+    if reason.trim().is_empty() {
+        return Err("Record how the request's acceptance criteria were met.".into());
+    }
     crate::db::node_by_id(&db.conn(), record.node).map_err(|e| e.to_string())?;
     let p = path(&db)?;
     let mut records = read(&p)?;
-    if records.iter().any(|r| r.id == record.id && r.status == "completed") { return Err("This work item is already completed. Retry GitHub sync if needed.".into()); }
+    if records
+        .iter()
+        .any(|r| r.id == record.id && r.status == "completed")
+    {
+        return Err("This work item is already completed. Retry GitHub sync if needed.".into());
+    }
     let github = record.source_url.starts_with("https://github.com/");
-    if github { crate::github_completion::issue(&record.source_url)?; }
+    if github {
+        crate::github_completion::issue(&record.source_url)?;
+    }
     record.status = "completed".into();
     record.completion_note = reason.trim().into();
-    record.github_sync = if github { "pending".into() } else { String::new() };
+    record.github_sync = if github {
+        "pending".into()
+    } else {
+        String::new()
+    };
     record.github_sync_error.clear();
     // Validate revision, identity and user metadata before changing any process.
     let mut saved = update(&mut records, record, expected)?;
     let links = linked_runs(&db, &saved)?;
-    let index = records.iter().position(|r| r.id == saved.id).ok_or("Work item unavailable")?;
+    let index = records
+        .iter()
+        .position(|r| r.id == saved.id)
+        .ok_or("Work item unavailable")?;
     saved.runs = links.clone();
     records[index] = saved.clone();
     folder_workflows::complete_work(&db, &links, &exclusions, &reason, || write(&p, &records))?;
-    if github { saved = sync_record(&p, &mut records, index)?; }
+    if github {
+        saved = sync_record(&p, &mut records, index)?;
+    }
     folder_workflows::changed(&app, saved.node);
     Ok(saved)
 }
 
-fn sync_blocking(app: tauri::AppHandle, db: tauri::State<Db>, id: String, expected: u64) -> Result<Record, String> {
+fn sync_blocking(
+    app: tauri::AppHandle,
+    db: tauri::State<Db>,
+    id: String,
+    expected: u64,
+) -> Result<Record, String> {
     let _guard = WRITE.lock().map_err(|e| e.to_string())?;
     let p = path(&db)?;
     let mut records = read(&p)?;
-    let index = records.iter().position(|r| r.id == id).ok_or("Work item unavailable")?;
-    if records[index].revision != expected || records[index].status != "completed" { return Err("Refresh the completed work item before retrying sync.".into()); }
+    let index = records
+        .iter()
+        .position(|r| r.id == id)
+        .ok_or("Work item unavailable")?;
+    if records[index].revision != expected || records[index].status != "completed" {
+        return Err("Refresh the completed work item before retrying sync.".into());
+    }
     let saved = sync_record(&p, &mut records, index)?;
     folder_workflows::changed(&app, saved.node);
     Ok(saved)
 }
 
 #[tauri::command(async)]
-pub async fn work_record_complete(app: tauri::AppHandle, record: Record, expected: u64, exclusions: Vec<Exclusion>, reason: String) -> Result<Record, String> {
+pub async fn work_record_complete(
+    app: tauri::AppHandle,
+    record: Record,
+    expected: u64,
+    exclusions: Vec<Exclusion>,
+    reason: String,
+) -> Result<Record, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let owner = app.clone();
         complete_blocking(app, owner.state::<Db>(), record, expected, exclusions, reason)
@@ -379,9 +482,18 @@ pub async fn work_record_complete(app: tauri::AppHandle, record: Record, expecte
 }
 
 #[tauri::command(async)]
-pub async fn work_record_sync(app: tauri::AppHandle, id: String, expected: u64) -> Result<Record, String> {
+pub async fn work_record_sync(
+    app: tauri::AppHandle,
+    id: String,
+    expected: u64,
+) -> Result<Record, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let owner = app.clone();
         sync_blocking(app, owner.state::<Db>(), id, expected)
-    }).await.map_err(|_| "Issue sync stopped unexpectedly. Local completion is retained; refresh and retry sync.".to_string())?
+    })
+    .await
+    .map_err(|_| {
+        "Issue sync stopped unexpectedly. Local completion is retained; refresh and retry sync."
+            .to_string()
+    })?
 }

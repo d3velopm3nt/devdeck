@@ -319,7 +319,9 @@ fn runs_dir() -> Result<PathBuf, String> {
 }
 
 pub fn read_worker(handle: &str) -> Result<Option<Worker>, String> {
-    Ok(all_workers()?.into_iter().find(|worker| worker.meta.handle == handle))
+    Ok(all_workers()?
+        .into_iter()
+        .find(|worker| worker.meta.handle == handle))
 }
 
 pub fn all_workers() -> Result<Vec<Worker>, String> {
@@ -327,15 +329,30 @@ pub fn all_workers() -> Result<Vec<Worker>, String> {
     if let Ok(entries) = std::fs::read_dir(workers_dir()?) {
         for entry in entries.flatten() {
             let path = entry.path();
-            if path.extension().and_then(|value| value.to_str()) != Some("md") { continue; }
+            if path.extension().and_then(|value| value.to_str()) != Some("md") {
+                continue;
+            }
             let raw = std::fs::read_to_string(&path).map_err(err)?;
             let doc = crate::aiw::deck::parse_doc::<WorkerMeta>(&raw)?;
-            let mut worker = Worker { meta: doc.meta, body: doc.body };
-            if worker.meta.handle.trim().is_empty() { worker.meta.handle = path.file_stem().and_then(|value| value.to_str()).unwrap_or_default().into(); }
+            let mut worker = Worker {
+                meta: doc.meta,
+                body: doc.body,
+            };
+            if worker.meta.handle.trim().is_empty() {
+                worker.meta.handle = path
+                    .file_stem()
+                    .and_then(|value| value.to_str())
+                    .unwrap_or_default()
+                    .into();
+            }
             crate::agent_library::save(&root, &crate::agent_library::from_worker(&worker)?, true)?;
         }
     }
-    let mut workers = crate::agent_library::list(&root)?.iter().filter(|definition| definition.execution == "cli").map(crate::agent_library::worker).collect::<Result<Vec<_>, _>>()?;
+    let mut workers = crate::agent_library::list(&root)?
+        .iter()
+        .filter(|definition| definition.execution == "cli")
+        .map(crate::agent_library::worker)
+        .collect::<Result<Vec<_>, _>>()?;
     workers.sort_by_key(|worker| worker.meta.name.to_lowercase());
     Ok(workers)
 }
@@ -379,8 +396,11 @@ pub fn save_worker(w: &Worker) -> Result<Worker, String> {
         return Err("An agent with that name already exists. Choose another name.".into());
     }
     let definition = crate::agent_library::from_worker(&w)?;
-    if creating { crate::agent_library::create(&root()?, &definition)?; }
-    else { crate::agent_library::save(&root()?, &definition, false)?; }
+    if creating {
+        crate::agent_library::create(&root()?, &definition)?;
+    } else {
+        crate::agent_library::save(&root()?, &definition, false)?;
+    }
     Ok(w)
 }
 
@@ -418,16 +438,23 @@ pub fn write_run(r: &Run) -> Result<(), String> {
     };
     // Readers reconcile these while a run is active. Never expose partial YAML.
     let path = dir.join(format!("{}.md", r.id));
-    let tmp = dir.join(format!("{}.{}.tmp", r.id, crate::aiw::events::new_id("receipt")));
+    let tmp = dir.join(format!(
+        "{}.{}.tmp",
+        r.id,
+        crate::aiw::events::new_id("receipt")
+    ));
     let result = (|| {
         use std::io::Write;
         let mut file = std::fs::File::create(&tmp).map_err(err)?;
-        file.write_all(crate::aiw::deck::write_doc(&doc)?.as_bytes()).map_err(err)?;
+        file.write_all(crate::aiw::deck::write_doc(&doc)?.as_bytes())
+            .map_err(err)?;
         file.sync_all().map_err(err)?;
         drop(file);
         std::fs::rename(&tmp, &path).map_err(err)
     })();
-    if result.is_err() { let _ = std::fs::remove_file(tmp); }
+    if result.is_err() {
+        let _ = std::fs::remove_file(tmp);
+    }
     result
 }
 
@@ -773,9 +800,9 @@ pub fn all_runs() -> Result<Vec<Run>, String> {
         }
         if let Ok(raw) = std::fs::read_to_string(&p) {
             if let Ok(doc) = crate::aiw::deck::parse_doc::<Run>(&raw) {
-                  let mut run = doc.meta;
-                  crate::native_workflow::restore_summary(&mut run);
-                  out.push(run);
+                let mut run = doc.meta;
+                crate::native_workflow::restore_summary(&mut run);
+                out.push(run);
             }
         }
     }
@@ -888,7 +915,9 @@ pub fn plan(
     title: &str,
     intent: &str,
 ) -> Result<Plan, String> {
-    if handle.starts_with("agent:") { return crate::native_workflow::plan(conn, handle, node_id, feature, item, title, intent); }
+    if handle.starts_with("agent:") {
+        return crate::native_workflow::plan(conn, handle, node_id, feature, item, title, intent);
+    }
     let w = read_worker(handle)?.ok_or("there is no worker by that name.")?;
     let (space, deck, repo) = space_dir(conn, node_id)?;
     let lib = crate::library::read_index()?.items;
@@ -1461,7 +1490,9 @@ fn emit(app: &tauri::AppHandle, event: &str, body: serde_json::Value) {
 /// wait on it. Everything the caller needs back — that it started, and where
 /// to watch — is in the record this returns immediately.
 pub fn start(app: &tauri::AppHandle, db: &Db, p: Plan) -> Result<Run, String> {
-    if p.worker.handle.starts_with("agent:") { return crate::native_workflow::start(app, db, p); }
+    if p.worker.handle.starts_with("agent:") {
+        return crate::native_workflow::start(app, db, p);
+    }
     if !p.ready {
         return Err(if p.note.is_empty() {
             "that worker cannot start here.".into()
@@ -1470,7 +1501,9 @@ pub fn start(app: &tauri::AppHandle, db: &Db, p: Plan) -> Result<Run, String> {
         });
     }
     let w = read_worker(&p.worker.handle)?.ok_or("there is no worker by that name.")?;
-    if serde_json::to_value(&w.meta).map_err(err)? != serde_json::to_value(&p.worker).map_err(err)? {
+    if serde_json::to_value(&w.meta).map_err(err)?
+        != serde_json::to_value(&p.worker).map_err(err)?
+    {
         return Err("This agent changed after the run preview. Review the updated configuration before starting.".into());
     }
 

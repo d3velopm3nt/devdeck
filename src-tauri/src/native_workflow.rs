@@ -48,7 +48,9 @@ pub fn definition(handle: &str) -> Result<Doc<AgentMeta>, String> {
         .cloned()
         .ok_or("Saved model agent not found in Library")?;
     if doc.meta.provider == "default" {
-        let shared = docs.iter().find(|a| a.meta.id == crate::aiw::assistant::ASSISTANT_ID)
+        let shared = docs
+            .iter()
+            .find(|a| a.meta.id == crate::aiw::assistant::ASSISTANT_ID)
             .ok_or("Shared agent connection is not configured")?;
         doc.meta.provider = shared.meta.provider.clone();
         doc.meta.model = shared.meta.model.clone();
@@ -107,7 +109,13 @@ pub fn start(app: &tauri::AppHandle, db: &Db, p: Plan) -> Result<Run, String> {
     }
     let ws = app.state::<Arc<Workspace>>().inner().clone();
     let agent = ws.agent(&doc.meta.id).ok_or("Native agent is not loaded")?;
-    if ws.providers.lock().map_err(|e| e.to_string())?.get(&agent.provider).is_none() {
+    if ws
+        .providers
+        .lock()
+        .map_err(|e| e.to_string())?
+        .get(&agent.provider)
+        .is_none()
+    {
         return Err("The agent's model provider is unavailable".into());
     }
     if agent.provider != doc.meta.provider || agent.model != doc.meta.model {
@@ -161,20 +169,25 @@ pub fn start(app: &tauri::AppHandle, db: &Db, p: Plan) -> Result<Run, String> {
             areas: vec![],
             depends_on: vec![],
             unattended: true,
-            stop_at: { let mut boundaries = vec![
-                "before any push".into(),
-                "before any merge".into(),
-                "before any terminal".into(),
-                "before any process".into(),
-                "before any deploy".into(),
-            ]; if !allow_local_commits { boundaries.push("before any commit".into()); } boundaries },
-            on_behalf_of: Some(
-                if p.intent.contains("# Current work request\n\n") {
-                    "Issue intake execution. Complete only this step and return evidence for human review.".into()
-                } else {
-                    "Workflow execution. Complete only this step and return evidence for human review.".into()
-                },
-            ),
+            stop_at: {
+                let mut boundaries = vec![
+                    "before any push".into(),
+                    "before any merge".into(),
+                    "before any terminal".into(),
+                    "before any process".into(),
+                    "before any deploy".into(),
+                ];
+                if !allow_local_commits {
+                    boundaries.push("before any commit".into());
+                }
+                boundaries
+            },
+            on_behalf_of: Some(if p.intent.contains("# Current work request\n\n") {
+                "Issue intake execution. Complete only this step and return evidence for human review.".into()
+            } else {
+                "Workflow execution. Complete only this step and return evidence for human review."
+                    .into()
+            }),
         },
     )?;
     let run = Run {
@@ -303,8 +316,14 @@ fn successful(status: &str, refused: usize, stopped: bool) -> bool {
 /// Older native receipts kept the final reply only in the transcript.
 /// Recover those exact words without inventing evidence or changing status.
 pub fn restore_summary(run: &mut Run) {
-    if run.worker.starts_with("agent:") && run.ok && run.verdict == "Session ended with no summary." {
-        if let Some(message) = run.steps.iter().rev().find(|s| s.kind == "message" && !s.text.trim().is_empty()) {
+    if run.worker.starts_with("agent:") && run.ok && run.verdict == "Session ended with no summary."
+    {
+        if let Some(message) = run
+            .steps
+            .iter()
+            .rev()
+            .find(|s| s.kind == "message" && !s.text.trim().is_empty())
+        {
             run.verdict = message.text.clone();
         }
     }
@@ -314,8 +333,17 @@ mod tests {
     use super::*;
     #[test]
     fn restores_only_missing_successful_native_summary() {
-        let mut run = Run { worker: "agent:assistant".into(), ok: true, verdict: "Session ended with no summary.".into(),
-            steps: vec![crate::workers::Step {at: String::new(), kind: "message".into(), text: "Created and read back docs/check.md".into()}], ..Default::default() };
+        let mut run = Run {
+            worker: "agent:assistant".into(),
+            ok: true,
+            verdict: "Session ended with no summary.".into(),
+            steps: vec![crate::workers::Step {
+                at: String::new(),
+                kind: "message".into(),
+                text: "Created and read back docs/check.md".into(),
+            }],
+            ..Default::default()
+        };
         restore_summary(&mut run);
         assert_eq!(run.verdict, "Created and read back docs/check.md");
         run.ok = false;

@@ -197,7 +197,10 @@ mod launch_tests {
         let args = vec!["literal $value; & text".into(), "a path with spaces".into()];
         let command = cli_command("C:/Program Files/fixture/agent.exe", &args);
         assert_eq!(command.get_program(), "C:/Program Files/fixture/agent.exe");
-        assert_eq!(command.get_args().collect::<Vec<_>>(), args.iter().map(std::ffi::OsStr::new).collect::<Vec<_>>());
+        assert_eq!(
+            command.get_args().collect::<Vec<_>>(),
+            args.iter().map(std::ffi::OsStr::new).collect::<Vec<_>>()
+        );
     }
 
     #[test]

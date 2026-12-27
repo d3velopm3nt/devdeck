@@ -80,7 +80,7 @@ impl Throttle {
     /// Whether to report now. `always` is for a report that must not be lost,
     /// such as the start of a folder or its last message.
     pub fn due(&mut self, now: Instant, always: bool) -> bool {
-        let due = always || self.sent.is_none_or(|t| now.duration_since(t) >= self.every);
+        let due = always || !self.sent.is_some_and(|t| now.duration_since(t) < self.every);
         if due {
             self.sent = Some(now);
         }

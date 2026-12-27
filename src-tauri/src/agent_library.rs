@@ -98,7 +98,7 @@ pub fn manager(definition: &AgentDefinition) -> Result<crate::managers::Manager,
     serde_json::from_value(metadata).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn library_manager_save(db: tauri::State<crate::db::Db>, expected: AgentDefinition, name: String, instructions: String, goal: String) -> Result<(), String> {
     let conn = db.conn();
     let vault = crate::managers::dir(&conn).and_then(|p| p.parent().map(Path::to_path_buf)).ok_or("Choose a vault first.")?;
@@ -115,7 +115,7 @@ pub fn library_manager_save(db: tauri::State<crate::db::Db>, expected: AgentDefi
     crate::managers::save(&conn, &current)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn library_agents(db: tauri::State<crate::db::Db>, ws: tauri::State<'_, std::sync::Arc<crate::aiw::state::Workspace>>) -> Result<Vec<AgentDefinition>, String> {
     crate::aiw::commands::ensure_team_planner(ws.inner())?;
     let store = crate::aiw::personal::PersonalStore::open()?;
@@ -136,6 +136,15 @@ pub fn snapshot<T: Serialize + for<'de> Deserialize<'de>>(root: &Path, key: &str
     db.execute("INSERT OR IGNORE INTO agent_run_snapshots(id,definition) VALUES (?1,?2)", rusqlite::params![key, serde_json::to_string(proposed).map_err(|e| e.to_string())?]).map_err(|e| e.to_string())?;
     let raw: String = db.query_row("SELECT definition FROM agent_run_snapshots WHERE id=?1", [key], |r| r.get(0)).map_err(|e| e.to_string())?;
     serde_json::from_str(&raw).map_err(|e| e.to_string())
+}
+
+/// Inspect the configuration already pinned by a turn without creating a snapshot.
+pub fn read_snapshot<T: for<'de> Deserialize<'de>>(root: &Path, key: &str) -> Result<Option<T>, String> {
+    use rusqlite::OptionalExtension;
+    let db=connection(root)?;
+    db.execute_batch("CREATE TABLE IF NOT EXISTS agent_run_snapshots (id TEXT PRIMARY KEY, definition TEXT NOT NULL);").map_err(|e|e.to_string())?;
+    let raw:Option<String>=db.query_row("SELECT definition FROM agent_run_snapshots WHERE id=?1",[key],|r|r.get(0)).optional().map_err(|e|e.to_string())?;
+    raw.map(|s|serde_json::from_str(&s).map_err(|e|e.to_string())).transpose()
 }
 
 #[cfg(test)]
@@ -185,13 +194,4 @@ mod tests {
         assert!(list(&root).unwrap().is_empty());
         std::fs::remove_dir_all(root).unwrap();
     }
-}
-
-/// Inspect the configuration already pinned by a turn without creating a snapshot.
-pub fn read_snapshot<T: for<'de> Deserialize<'de>>(root: &Path, key: &str) -> Result<Option<T>, String> {
-    use rusqlite::OptionalExtension;
-    let db=connection(root)?;
-    db.execute_batch("CREATE TABLE IF NOT EXISTS agent_run_snapshots (id TEXT PRIMARY KEY, definition TEXT NOT NULL);").map_err(|e|e.to_string())?;
-    let raw:Option<String>=db.query_row("SELECT definition FROM agent_run_snapshots WHERE id=?1",[key],|r|r.get(0)).optional().map_err(|e|e.to_string())?;
-    raw.map(|s|serde_json::from_str(&s).map_err(|e|e.to_string())).transpose()
 }

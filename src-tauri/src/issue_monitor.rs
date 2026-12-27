@@ -267,7 +267,7 @@ pub fn issue_monitor_save(
     let connected = crate::visibility::connected_products(&db)?;
     let mut seen = std::collections::HashSet::new();
     for binding in &bindings {
-        if binding.issues.iter().any(|n| *n == 0) || binding.issues.len() > 100 {
+        if binding.issues.contains(&0) || binding.issues.len() > 100 {
             return Err("Choose up to 100 positive issue numbers".into());
         }
         // Retained assignments must never prevent pausing when a folder/repo

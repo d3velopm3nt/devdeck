@@ -132,7 +132,7 @@ fn effective(
         ],
     })
 }
-#[tauri::command]
+#[tauri::command(async)]
 pub fn chat_settings(
     app: tauri::AppHandle,
     ws: tauri::State<Arc<Workspace>>,
@@ -142,7 +142,7 @@ pub fn chat_settings(
     let persona = crate::threads::persona_for_thread(&app, &ws, &conv)?;
     effective(&ws, &conv, &persona)
 }
-#[tauri::command]
+#[tauri::command(async)]
 pub fn chat_select_model(
     app: tauri::AppHandle,
     ws: tauri::State<Arc<Workspace>>,
@@ -299,7 +299,7 @@ pub async fn chat_send_input(
         crate::threads::companion_send_context(&app,&workspace,&conversation,&input.text,&text)
     }).await.map_err(|e|e.to_string())?
 }
-#[tauri::command]
+#[tauri::command(async)]
 pub fn chat_open_manager(
     ws: tauri::State<Arc<Workspace>>,
     db: tauri::State<crate::db::Db>,
@@ -339,8 +339,10 @@ mod tests {
     }
     #[test]
     fn old_conversations_keep_their_snapshot_key_and_switches_use_a_new_key() {
-        let mut c = ConversationMeta::default();
-        c.id = "test".into();
+        let mut c = ConversationMeta {
+            id: "test".into(),
+            ..Default::default()
+        };
         let p = Persona::assistant("system");
         let old = snapshot_key(&c, &p);
         c.model_revision = 1;
@@ -366,15 +368,17 @@ mod tests {
     #[test]
     fn selection_only_changes_its_owner_and_never_permissions() {
         let mut agent:AgentDef=serde_json::from_value(serde_json::json!({"id":"host","name":"Host","role":"assistant","provider":"old","model":"old-model","system":"instructions","permissions":{"files":"none"},"skills":[]})).unwrap();
-        let mut conv = ConversationMeta::default();
-        conv.id = "thread".into();
-        conv.model_revision = 1;
-        conv.model_owner = Some("host".into());
-        conv.model_selection = Some(ModelSelection {
-            agent_id: "host".into(),
-            provider: "selected".into(),
-            model: "selected-model".into(),
-        });
+        let conv = ConversationMeta {
+            id: "thread".into(),
+            model_revision: 1,
+            model_owner: Some("host".into()),
+            model_selection: Some(ModelSelection {
+                agent_id: "host".into(),
+                provider: "selected".into(),
+                model: "selected-model".into(),
+            }),
+            ..Default::default()
+        };
         let permissions = agent.permissions.clone();
         apply_selection(&conv, &mut agent);
         assert_eq!(agent.provider, "selected");

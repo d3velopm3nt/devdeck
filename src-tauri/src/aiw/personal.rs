@@ -220,10 +220,6 @@ impl PersonalStore {
         self.root.join("skills")
     }
 
-    pub fn agent_md(&self, id: &str) -> PathBuf {
-        self.agents_dir().join(format!("{id}.md"))
-    }
-
     pub fn skill_md(&self, name: &str) -> PathBuf {
         self.skills_dir().join(format!("{name}.md"))
     }

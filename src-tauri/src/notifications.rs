@@ -75,7 +75,7 @@ pub fn notification_read(db: tauri::State<Db>, id:String, event_id:String) -> Re
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn notification_test(app: tauri::AppHandle, kind:Option<String>, delay_seconds:Option<u64>) -> Result<(),String> {
     use tauri::Manager;
     let kind=kind.unwrap_or_else(||"approval".into());
@@ -93,29 +93,35 @@ pub fn notification_test(app: tauri::AppHandle, kind:Option<String>, delay_secon
 }
 
 static POPUPS: std::sync::Mutex<Vec<Notice>> = std::sync::Mutex::new(Vec::new());
+/// Held from reading the cards to showing or hiding their window. These run on
+/// worker threads, so without it a layout that saw a card could show the window
+/// just after a dismissal emptied and hid it, leaving a blank one on screen.
+static POPUP_WINDOW: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn notification_popup_push(app:tauri::AppHandle, notice:Notice) -> Result<(),String> {
     use tauri::Emitter;
     { let mut cards=POPUPS.lock().map_err(err)?; cards.retain(|n|n.id!=notice.id); cards.insert(0,notice); cards.truncate(3); }
     app.emit_to("notifications","devdeck:popup-changed",()).map_err(err)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn notification_popup_list() -> Result<Vec<Notice>,String> { Ok(POPUPS.lock().map_err(err)?.clone()) }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn notification_popup_dismiss(app:tauri::AppHandle,id:Option<String>) -> Result<(),String> {
     use tauri::{Emitter,Manager};
+    let _window=POPUP_WINDOW.lock().map_err(err)?;
     let empty={let mut cards=POPUPS.lock().map_err(err)?;if let Some(id)=id {cards.retain(|n|n.id!=id)}else{cards.clear()};cards.is_empty()};
     if empty {if let Some(w)=app.get_webview_window("notifications"){crate::stash::hide_window(&w)}}
     app.emit_to("notifications","devdeck:popup-changed",()).map_err(err)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn notification_popup_layout(app:tauri::AppHandle,height:f64) {
     use tauri::Manager;
     let Some(w)=app.get_webview_window("notifications") else{return};
+    let _window=POPUP_WINDOW.lock().unwrap_or_else(|p|p.into_inner());
     if POPUPS.lock().map(|c|c.is_empty()).unwrap_or(true){crate::stash::hide_window(&w);return}
     let monitor=app.get_webview_window("main").and_then(|m|m.current_monitor().ok().flatten()).or_else(||w.primary_monitor().ok().flatten());
     if let Some(m)=monitor {

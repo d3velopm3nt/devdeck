@@ -1835,10 +1835,8 @@ pub async fn mail_sync(app: tauri::AppHandle, id: i64) -> Result<i64, String> {
     off_thread(app, move |app, db| sync_accounts(app, db, id)).await
 }
 
-static GATES: std::sync::LazyLock<crate::mail_sync::Gates> =
-    std::sync::LazyLock::new(Default::default);
-static RUNS: std::sync::LazyLock<crate::mail_sync::Runs> =
-    std::sync::LazyLock::new(Default::default);
+static GATES: std::sync::OnceLock<crate::mail_sync::Gates> = std::sync::OnceLock::new();
+static RUNS: std::sync::OnceLock<crate::mail_sync::Runs> = std::sync::OnceLock::new();
 /// Often enough to look alive, rarely enough to cost nothing.
 const PROGRESS_EVERY: Duration = Duration::from_millis(150);
 
@@ -1877,7 +1875,7 @@ fn emit_sync(app: &tauri::AppHandle, progress: &SyncProgress) {
 /// reported here, around every way the work can return, so no early exit can
 /// leave the interface showing a sync that is not running.
 fn sync_accounts(app: &tauri::AppHandle, db: &Db, id: i64) -> Result<i64, String> {
-    let run = RUNS.begin();
+    let run = RUNS.get_or_init(Default::default).begin();
     let mut results = Vec::new();
     let out = sync_each(app, db, id, &mut results);
     emit_sync(
@@ -1929,7 +1927,7 @@ fn sync_each(
         emit_sync(app, &progress);
         // One sync per account at a time; a second waits here, then finds
         // little left to fetch.
-        let gate = GATES.for_account(acct.id);
+        let gate = GATES.get_or_init(Default::default).for_account(acct.id);
         let _turn = gate.lock().unwrap_or_else(|p| p.into_inner());
         let mut throttle = crate::mail_sync::Throttle::new(PROGRESS_EVERY);
         let mut report = |stage: &'static str, folder: &str, done: usize, total: usize| {

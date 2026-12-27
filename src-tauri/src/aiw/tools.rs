@@ -1925,7 +1925,7 @@ mod tests {
         }
         let mut matrix=PermissionMatrix::default();matrix.set("reader",TOOL_FEEDS,Permission::Read);
         let mut service=ToolService::new(std::env::temp_dir(),"p1",matrix).with_feed_consumer(Some(consumer));
-        let bus=EventBus::new();let mut scope=EventScope::default();scope.agent_id=Some("victim".into());scope.project_id=Some("other-project".into());
+        let bus=EventBus::new();let scope=EventScope{agent_id:Some("victim".into()),project_id:Some("other-project".into()),..Default::default()};
         let call=ToolCall::new(TOOL_FEEDS,"read",serde_json::json!({"connection_id":1}));
         assert!(!service.execute(&bus,"reader",&scope,&call,None).ok);
         let spoof=ToolCall::new(TOOL_FEEDS,"read",serde_json::json!({"connection_id":1,"agent_id":"victim"}));

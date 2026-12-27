@@ -44,8 +44,8 @@ pub fn definition(handle: &str) -> Result<Doc<AgentMeta>, String> {
     let docs = PersonalStore::open()?.agents();
     let mut doc = docs
         .iter()
-        .cloned()
         .find(|a| a.meta.id == id)
+        .cloned()
         .ok_or("Saved model agent not found in Library")?;
     if doc.meta.provider == "default" {
         let shared = docs.iter().find(|a| a.meta.id == crate::aiw::assistant::ASSISTANT_ID)

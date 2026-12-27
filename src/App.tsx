@@ -600,6 +600,7 @@ export default function App() {
       ipc.onStashShot(() => useApp.getState().ingestStashItem()),
       // One stream: services, queries, pulls, clips and screenshots all land here.
       ipc.onActivity((a) => useApp.getState().pushActivity(a)),
+      ipc.onMailSync((p) => useApp.getState().ingestMailSync(p)),
     ]
     return () => {
       for (const s of subs) void s.then((un) => un())

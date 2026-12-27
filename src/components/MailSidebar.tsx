@@ -4,9 +4,10 @@
 
 import { useEffect, useState } from 'react'
 import { useApp } from '../store'
+import { useLive } from '../liveStore'
 import { Icon, type IconName } from '../lib/icons'
 import { fmtAgo } from '../lib/time'
-import type { MailCounts, MailGroup } from '../lib/types'
+import type { MailAccount, MailCounts, MailGroup, MailSyncProgress } from '../lib/types'
 
 const GROUPS: Array<{ key: MailGroup; icon: IconName; label: string; tint: string }> = [
   { key: 'inbox', icon: 'inbox', label: 'Inbox', tint: 'text-dim' },
@@ -19,6 +20,12 @@ const GROUPS: Array<{ key: MailGroup; icon: IconName; label: string; tint: strin
   { key: 'drafts', icon: 'note', label: 'Drafts', tint: 'text-dim' },
   { key: 'archive', icon: 'stash', label: 'Archive', tint: 'text-dim' },
 ]
+
+/** What a running sync is doing with this account, if it is doing anything. */
+const statusOf = (a: MailAccount, sync: MailSyncProgress | null): string | undefined => {
+  if (sync?.account_id === a.id) return 'syncing now…'
+  return sync?.waiting.includes(a.id) ? 'waiting to sync…' : undefined
+}
 
 const countFor = (c: MailCounts | null, key: MailGroup): number => (c ? c[key] : 0)
 
@@ -52,6 +59,7 @@ function Row({
 }
 
 export function MailSidebar() {
+  const sync = useLive((s) => s.mailSync)
   const {
     mailAccounts,
     mailCounts,
@@ -136,7 +144,9 @@ export function MailSidebar() {
               <button
                 className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
                 title={a.last_error || `${a.address} — click to filter to this account`}
-                onClick={() => void setMailQuery({ account_id: active ? null : a.id })}
+                // A label belongs to one account, so it cannot follow you to
+                // another: the list would be empty for no visible reason.
+                onClick={() => void setMailQuery({ account_id: active ? null : a.id, label: null })}
                 onDoubleClick={() => openMailAccountEditor(a.id)}
               >
                 {/* Failure honesty: a red dot and the reason, never a silent
@@ -150,7 +160,7 @@ export function MailSidebar() {
                   <span className="block truncate text-[12px] text-body">{a.address}</span>
                   <span
                     className={`block truncate font-mono text-[9.5px] ${
-                      a.last_error ? 'text-err' : 'text-faint'
+                      a.last_error && !statusOf(a, sync) ? 'text-err' : 'text-faint'
                     }`}
                   >
                     {/* An account signed in with Google has no password and
@@ -158,13 +168,13 @@ export function MailSidebar() {
                         a connection that was actually finished. Whether it can
                         log in at all is the question; a password is only one
                         of the two ways to answer it. */}
-                    {a.last_error
+                    {statusOf(a, sync) ?? (a.last_error
                       ? a.last_error
                       : a.last_sync
                         ? `synced ${fmtAgo(a.last_sync, now)}`
                         : a.auth === 'oauth' || a.has_password
                           ? 'never synced'
-                          : 'no password stored'}
+                          : 'no password stored')}
                   </span>
                 </span>
               </button>
@@ -210,7 +220,7 @@ export function MailSidebar() {
             active={mailPane === 'mail' && !mailQuery.label && mailQuery.group === g.key}
             onClick={() => {
               setMailPane('mail')
-              void openMailLabel(null).then(() => setMailQuery({ group: g.key }))
+              void setMailQuery({ label: null, group: g.key })
             }}
           />
         ))}

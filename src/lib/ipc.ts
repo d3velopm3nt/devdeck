@@ -23,6 +23,7 @@ import type {
   MailCounts,
   MailMessage,
   MailQuery,
+  MailSyncProgress,
   MailTestResult,
   AssistantNote,
   SendRequest,
@@ -1785,6 +1786,8 @@ export const learnNoteSave = (nodeId: number, title: string, body: string) =>
 export const mailAccountTest = (id: number) => invoke<MailTestResult>('mail_account_test', { id })
 /** Fetch new mail. `id` 0 syncs every account. Returns messages stored. */
 export const mailSync = (id = 0) => invoke<number>('mail_sync', { id })
+export const onMailSync = (cb: (p: MailSyncProgress) => void): Promise<UnlistenFn> =>
+  listen<MailSyncProgress>('mail:syncing', (e) => cb(e.payload))
 export const mailList = (query: MailQuery) => invoke<MailMessage[]>('mail_list', { query })
 export const mailCounts = () => invoke<MailCounts>('mail_counts')
 /** What has been fetched from one account, folder by folder. */

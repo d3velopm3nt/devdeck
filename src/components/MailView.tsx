@@ -7,6 +7,7 @@ import { FilterTabs } from './ui/DesignSystem'
 import { useMemo, useState } from 'react'
 import { useApp } from '../store'
 import { MailPaneSwitch } from './MailPaneSwitch'
+import { MailSyncStatus } from './MailSyncStatus'
 import { Icon, type IconName } from '../lib/icons'
 import { fmtAgo } from '../lib/time'
 import type { MailChip, MailMessage } from '../lib/types'
@@ -279,6 +280,7 @@ export function MailView() {
     mailBody,
     mailNotes,
     mailSyncing,
+    mailLoading,
     mailError,
     clearMailError,
     mailAccounts,
@@ -303,6 +305,12 @@ export function MailView() {
   const failing =
     mailAccounts.find((a) => a.last_error) ??
     (mailAccounts.length === 1 ? mailAccounts[0] : undefined)
+  // An empty list is about the account you are looking at. Naming whichever
+  // account failed first blamed a healthy mailbox's silence on another one.
+  const emptyFor =
+    mailQuery.account_id == null
+      ? failing
+      : mailAccounts.find((a) => a.id === mailQuery.account_id)
 
   return (
     <div className="flex h-full">
@@ -328,6 +336,8 @@ export function MailView() {
             <Icon name="update" size={12} spin={mailSyncing} />
           </button>
         </div>
+
+        <MailSyncStatus />
 
         <div className="flex items-center gap-1.5 border-b border-line px-2.5 py-1.5">
           <FilterTabs label="Mail filters" value={mailQuery.chip} onChange={chip=>void setMailQuery({chip})} options={CHIPS.map(c=>({id:c.key,label:c.label,icon:({all:'inbox',unread:'mail',flagged:'star',files:'attachment'} as const)[c.key]}))}/>
@@ -376,19 +386,25 @@ export function MailView() {
                   </button>{' '}
                   to start fetching.
                 </>
-              ) : failing?.last_error ? (
+              ) : mailLoading ? (
+                <>Loading mail…</>
+              ) : emptyFor?.last_error ? (
                 <>
-                  Nothing fetched — {failing.address} could not sync.
+                  Nothing fetched — {emptyFor.address} could not sync.
                   <br />
                   <button
                     className="mt-2 text-accent hover:text-ink"
-                    onClick={() => openMailAccountEditor(failing.id)}
+                    onClick={() => openMailAccountEditor(emptyFor.id)}
                   >
                     Check its settings
                   </button>
                 </>
               ) : (
-                <>Nothing here. Sync, or widen the filters.</>
+                <>
+                  {mailSyncing
+                    ? 'Nothing here yet. A sync is still running.'
+                    : 'Nothing here. Sync, or widen the filters.'}
+                </>
               )}
             </div>
           )}

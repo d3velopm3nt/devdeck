@@ -73,6 +73,7 @@ mod design_system_model;
 mod design_systems;
 mod machine;
 mod mail;
+mod mail_sync;
 mod mailfiles;
 mod manager_team;
 mod managers;

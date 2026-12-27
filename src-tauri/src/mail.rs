@@ -1822,7 +1822,68 @@ pub async fn mail_sync(app: tauri::AppHandle, id: i64) -> Result<i64, String> {
     off_thread(app, move |app, db| sync_accounts(app, db, id)).await
 }
 
+static GATES: std::sync::LazyLock<crate::mail_sync::Gates> =
+    std::sync::LazyLock::new(Default::default);
+static RUNS: std::sync::LazyLock<crate::mail_sync::Runs> =
+    std::sync::LazyLock::new(Default::default);
+/// Often enough to look alive, rarely enough to cost nothing.
+const PROGRESS_EVERY: Duration = Duration::from_millis(150);
+
+/// How one account's sync ended. `error` is empty when it worked.
+#[derive(Serialize, Clone, Debug)]
+struct SyncResult {
+    account_id: i64,
+    address: String,
+    count: i64,
+    error: String,
+}
+
+/// Where a sync has got to. Mirrored by `MailSyncProgress` in the interface.
+#[derive(Serialize, Clone, Debug, Default)]
+struct SyncProgress {
+    /// False only once no sync at all is left.
+    running: bool,
+    account_id: i64,
+    address: String,
+    position: usize,
+    accounts: usize,
+    waiting: Vec<i64>,
+    stage: &'static str,
+    folder: String,
+    done: usize,
+    total: usize,
+    /// Set on the report that ends a sync, and only then.
+    results: Option<Vec<SyncResult>>,
+}
+
+fn emit_sync(app: &tauri::AppHandle, progress: &SyncProgress) {
+    let _ = tauri::Emitter::emit(app, "mail:syncing", progress);
+}
+
+/// Sync one account or all of them, and always say when it is over: the end is
+/// reported here, around every way the work can return, so no early exit can
+/// leave the interface showing a sync that is not running.
 fn sync_accounts(app: &tauri::AppHandle, db: &Db, id: i64) -> Result<i64, String> {
+    let run = RUNS.begin();
+    let mut results = Vec::new();
+    let out = sync_each(app, db, id, &mut results);
+    emit_sync(
+        app,
+        &SyncProgress {
+            running: !run.finish(),
+            results: Some(results),
+            ..Default::default()
+        },
+    );
+    out
+}
+
+fn sync_each(
+    app: &tauri::AppHandle,
+    db: &Db,
+    id: i64,
+    results: &mut Vec<SyncResult>,
+) -> Result<i64, String> {
     let accounts = {
         let conn = db.conn();
         if id > 0 {
@@ -1840,7 +1901,35 @@ fn sync_accounts(app: &tauri::AppHandle, db: &Db, id: i64) -> Result<i64, String
 
     let mut total = 0i64;
     let mut failures: Vec<String> = Vec::new();
-    for acct in accounts {
+    let ids: Vec<i64> = accounts.iter().map(|a| a.id).collect();
+    for (index, acct) in accounts.into_iter().enumerate() {
+        let mut progress = SyncProgress {
+            running: true,
+            account_id: acct.id,
+            address: acct.address.clone(),
+            position: index + 1,
+            accounts: ids.len(),
+            waiting: ids[index + 1..].to_vec(),
+            stage: "connecting",
+            ..Default::default()
+        };
+        emit_sync(app, &progress);
+        // One sync per account at a time; a second waits here, then finds
+        // little left to fetch.
+        let gate = GATES.for_account(acct.id);
+        let _turn = gate.lock().unwrap_or_else(|p| p.into_inner());
+        let mut throttle = crate::mail_sync::Throttle::new(PROGRESS_EVERY);
+        let mut report = |stage: &'static str, folder: &str, done: usize, total: usize| {
+            let edge = stage != "saving" || done == 0 || done == total;
+            if !throttle.due(std::time::Instant::now(), edge) {
+                return;
+            }
+            progress.stage = stage;
+            progress.folder = folder.to_string();
+            progress.done = done;
+            progress.total = total;
+            emit_sync(app, &progress);
+        };
         push_log(
             app,
             MAIL_LOG_ID,
@@ -1862,9 +1951,15 @@ fn sync_accounts(app: &tauri::AppHandle, db: &Db, id: i64) -> Result<i64, String
                 params![acct.id],
             );
         }
-        match sync_one(app, db, &acct) {
+        match sync_one(app, db, &acct, &mut report) {
             Ok(n) => {
                 total += n;
+                results.push(SyncResult {
+                    account_id: acct.id,
+                    address: acct.address.clone(),
+                    count: n,
+                    error: String::new(),
+                });
                 // Scoped, and it matters more than it looks. `activity::record`
                 // below needs this same lock, and it deliberately gives up
                 // rather than waiting forever -- because holding the database
@@ -1924,6 +2019,12 @@ fn sync_accounts(app: &tauri::AppHandle, db: &Db, id: i64) -> Result<i64, String
                     Some(acct.id),
                 );
                 failures.push(format!("{}: {e}", acct.address));
+                results.push(SyncResult {
+                    account_id: acct.id,
+                    address: acct.address.clone(),
+                    count: 0,
+                    error: e,
+                });
             }
         }
     }
@@ -1963,7 +2064,12 @@ fn sync_accounts(app: &tauri::AppHandle, db: &Db, id: i64) -> Result<i64, String
     Ok(total)
 }
 
-fn sync_one(app: &tauri::AppHandle, db: &Db, acct: &MailAccount) -> Result<i64, String> {
+fn sync_one(
+    app: &tauri::AppHandle,
+    db: &Db,
+    acct: &MailAccount,
+    report: &mut dyn FnMut(&'static str, &str, usize, usize),
+) -> Result<i64, String> {
     // Narrate each step. A sync that stalls used to leave exactly one line in
     // the log -- "sync <address> …" -- and then silence, which says only that
     // something started. Saying what it is about to do turns a hang into a
@@ -2040,6 +2146,7 @@ oselect" | r"lagged" | r"\important"
         if !wanted.contains(&local) {
             continue;
         }
+        report("downloading", local, 0, 0);
         let mailbox = match session.select(&remote) {
             Ok(m) => m,
             // Said, not skipped in silence: a Sent folder that would not open
@@ -2112,7 +2219,9 @@ oselect" | r"lagged" | r"\important"
             }
         };
 
-        for f in fetches.messages.iter() {
+        let fetched = fetches.messages.len();
+        for (index, f) in fetches.messages.iter().enumerate() {
+            report("saving", local, index + 1, fetched);
             let raw = f.raw.as_slice();
             let internal = f.internal.unwrap_or_else(now_millis);
             let parsed = match parse_message(raw, internal) {
@@ -2753,35 +2862,68 @@ pub fn mail_contacts_list(
     list_contacts(&conn, account_id)
 }
 
+/// The address book, for one mailbox or for all of them.
+///
+/// One pass over the messages, then a lookup per contact. Asking the database
+/// the same question once per contact read every message hundreds of times:
+/// with 228 contacts and 2,200 messages it held the only connection for up to
+/// twenty seconds, on every click between accounts and again at startup.
 fn list_contacts(conn: &Connection, account_id: Option<i64>) -> Result<Vec<MailContact>, String> {
-    // Matched on addresses as well as `contact_id`, which is only set on mail
-    // the contact SENT. Somebody you only ever wrote to is still in your
-    // mailbox. The `c.email <> ''` guard matters: instr() with an empty needle
-    // is 1, and a blank address would match every message there is.
+    use std::collections::{HashMap, HashSet};
+
+    #[derive(Default)]
+    struct Heard {
+        threads: HashSet<String>,
+        last_ts: i64,
+    }
+    let mut heard: HashMap<i64, Heard> = HashMap::new();
+    let mut senders: HashSet<String> = HashSet::new();
+    let mut recipients: HashSet<String> = HashSet::new();
     let mut st = conn
         .prepare(
-            "SELECT c.id, c.name, c.email, c.alt_email, c.role, c.company, c.phone, c.notes,
-                    c.tags, c.node_id, c.kind, c.created_at,
-                    (SELECT COUNT(DISTINCT m.thread_key) FROM mail_messages m
-                      WHERE m.contact_id=c.id AND (?1 IS NULL OR m.account_id=?1)),
-                    COALESCE((SELECT MAX(m.ts) FROM mail_messages m
-                      WHERE m.contact_id=c.id AND (?1 IS NULL OR m.account_id=?1)), 0)
-               FROM mail_contacts c
-              WHERE ?1 IS NULL OR EXISTS (
-                    SELECT 1 FROM mail_messages m
-                     WHERE m.account_id = ?1
-                       AND (m.contact_id = c.id
-                            OR (c.email <> ''
-                                AND (lower(m.from_addr) = lower(c.email)
-                                     OR instr(lower(m.to_addrs), lower(c.email)) > 0
-                                     OR instr(lower(m.cc_addrs), lower(c.email)) > 0))))
-              ORDER BY c.name = '' , c.name COLLATE NOCASE",
+            "SELECT contact_id, ts, thread_key, from_addr, to_addrs, cc_addrs
+               FROM mail_messages WHERE ?1 IS NULL OR account_id = ?1",
+        )
+        .map_err(err)?;
+    let mut rows = st.query(params![account_id]).map_err(err)?;
+    while let Some(r) = rows.next().map_err(err)? {
+        if let Some(id) = r.get::<_, Option<i64>>(0).map_err(err)? {
+            let h = heard.entry(id).or_default();
+            h.last_ts = h.last_ts.max(r.get(1).map_err(err)?);
+            h.threads.insert(r.get(2).map_err(err)?);
+        }
+        if account_id.is_some() {
+            senders.insert(r.get::<_, String>(3).map_err(err)?.to_ascii_lowercase());
+            for column in [4, 5] {
+                recipients.insert(r.get::<_, String>(column).map_err(err)?.to_ascii_lowercase());
+            }
+        }
+    }
+    let recipients = recipients.into_iter().collect::<Vec<_>>().join("\n");
+
+    // Matched on addresses as well as `contact_id`, which is only set on mail
+    // the contact SENT. Somebody you only ever wrote to is still in your
+    // mailbox. A blank address is in every string there is, so it matches none.
+    let in_mailbox = |id: i64, email: &str| {
+        let email = email.to_ascii_lowercase();
+        heard.contains_key(&id)
+            || (!email.is_empty() && (senders.contains(&email) || recipients.contains(&email)))
+    };
+
+    let mut st = conn
+        .prepare(
+            "SELECT id, name, email, alt_email, role, company, phone, notes,
+                    tags, node_id, kind, created_at
+               FROM mail_contacts
+              ORDER BY name = '' , name COLLATE NOCASE",
         )
         .map_err(err)?;
     let rows = st
-        .query_map(params![account_id], |r| {
+        .query_map([], |r| {
+            let id = r.get(0)?;
+            let h = heard.get(&id);
             Ok(MailContact {
-                id: r.get(0)?,
+                id,
                 name: r.get(1)?,
                 email: r.get(2)?,
                 alt_email: r.get(3)?,
@@ -2793,12 +2935,19 @@ fn list_contacts(conn: &Connection, account_id: Option<i64>) -> Result<Vec<MailC
                 node_id: r.get(9)?,
                 kind: r.get(10)?,
                 created_at: r.get(11)?,
-                threads: r.get(12)?,
-                last_ts: r.get(13)?,
+                threads: h.map_or(0, |h| h.threads.len() as i64),
+                last_ts: h.map_or(0, |h| h.last_ts),
             })
         })
         .map_err(err)?;
-    rows.collect::<rusqlite::Result<Vec<_>>>().map_err(err)
+    let mut out = Vec::new();
+    for contact in rows {
+        let contact = contact.map_err(err)?;
+        if account_id.is_none() || in_mailbox(contact.id, &contact.email) {
+            out.push(contact);
+        }
+    }
+    Ok(out)
 }
 
 /// Every message to or from one contact, newest first, across every account.
@@ -3396,6 +3545,36 @@ Content-Type: multipart/mixed; boundary=\"z\"\r\n\r\n\
             |r| r.get(0),
         )
         .unwrap()
+    }
+
+    /// Every click between accounts asks for this while holding the only
+    /// database connection, so a slow answer is a frozen mailbox. The query it
+    /// replaced took many seconds here; the limit is loose on purpose.
+    #[test]
+    fn the_address_book_is_quick_with_a_full_mailbox() {
+        let c = mem();
+        c.execute(
+            "INSERT INTO mail_accounts (id, name, address) VALUES (1,'Me','me@personal.co')",
+            [],
+        )
+        .unwrap();
+        c.execute_batch(
+            "BEGIN;
+             WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<300)
+             INSERT INTO mail_contacts (id, name, email) SELECT i, 'P'||i, 'p'||i||'@x.co' FROM n;
+             WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<2000)
+             INSERT INTO mail_messages (account_id, uid, mailbox, from_addr, to_addrs, thread_key, ts, body_html, contact_id)
+             SELECT 1, i, 'INBOX', 'p'||(i%200+1)||'@x.co', 'me@personal.co', 't'||i, i,
+                    hex(zeroblob(8000)), i%200+1 FROM n;
+             COMMIT;",
+        )
+        .unwrap();
+        let started = std::time::Instant::now();
+        let people = list_contacts(&c, Some(1)).unwrap();
+        let took = started.elapsed();
+        assert_eq!(people.len(), 200, "the hundred nobody wrote to are left out");
+        assert_eq!(people.iter().map(|p| p.threads).sum::<i64>(), 2000);
+        assert!(took < Duration::from_secs(1), "took {took:?}");
     }
 
     /// Clicking an account filters Contacts the way it filters the mail. One

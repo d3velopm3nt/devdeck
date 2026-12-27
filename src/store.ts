@@ -25,6 +25,7 @@ import type {
   MailContact,
   MailCounts,
   MailMessage,
+  MailSyncProgress,
   MailQuery,
   QueryResult,
   SavedQuery,
@@ -357,6 +358,8 @@ export interface AppState {
   mailBody: MailBody | null
   mailNotes: AssistantNote[]
   mailSyncing: boolean
+  /** A mailbox was opened and its mail has not arrived yet. */
+  mailLoading: boolean
   /** Last sync/send failure, shown rather than swallowed. */
   mailError: string
   /** Which account the editor sheet is on (0 = new), or null when closed. */
@@ -375,6 +378,7 @@ export interface AppState {
   clearMailError: () => void
   selectMailMessage: (id: number | null) => Promise<void>
   syncMail: (accountId?: number) => Promise<void>
+  ingestMailSync: (p: MailSyncProgress) => void
   toggleMailFlag: (id: number) => Promise<void>
   archiveMailMessage: (id: number) => Promise<void>
   deleteMailMessage: (id: number) => Promise<void>
@@ -611,6 +615,15 @@ function within<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
 }
 
 let treeRetries = 0
+
+// Mail: the newest list request, and how many syncs this window is waiting on.
+let mailRequest = 0
+let mailCountRequest = 0
+/** Lists already read, by mailbox and filter. Shown at once on the way back,
+ *  then replaced by a fresh read, so it is never the last word. */
+const mailSeen = new Map<string, MailMessage[]>()
+const mailKey = (q: MailQuery) => JSON.stringify([q.account_id, q.group, q.label, q.chip, q.search])
+let mailSyncs = 0
 const scheduleTreeRetry = () => {
   const delay = TREE_RETRY_MS[treeRetries]
   if (delay == null) return
@@ -1102,14 +1115,11 @@ export const useApp = create<AppState>((set, get) => ({
   toast: null,
   dismissToast: () => set({ toast: null }),
   pushActivity: (a) => {
-    // A finished sync is the app's own announcement that it is done, and it
-    // is more trustworthy than the call that started it. A reload during a
-    // long command orphans that call's callback, so the promise never settles
-    // and the spinner never stops — which is exactly what a mail sync did.
-    // Listening for the result as well as awaiting it means the interface
-    // recovers from that rather than sitting there turning.
+    // One account's result, not the end of the sync: a sync of every account
+    // announces each in turn. Treating the first as the last stopped the
+    // spinner on the account that failed, while the rest were still fetching.
+    // `ingestMailSync` hears the end.
     if (a.kind === 'mail') {
-      set({ mailSyncing: false })
       void get().refreshMail()
       void get().refreshMailAccounts()
       void get().refreshMailContacts()
@@ -1169,6 +1179,7 @@ export const useApp = create<AppState>((set, get) => ({
   mailBody: null,
   mailNotes: [],
   mailSyncing: false,
+  mailLoading: false,
   mailError: '',
   mailAccountEditing: null,
   mailCompose: null,
@@ -1390,11 +1401,34 @@ export const useApp = create<AppState>((set, get) => ({
   // ---- mail ----
 
   refreshMail: async () => {
-    const [mailMessages, mailCounts] = await Promise.all([
-      ipc.mailList(get().mailQuery),
-      ipc.mailCounts(),
-    ])
-    set({ mailMessages, mailCounts })
+    // Replies come back in whatever order the database gets to them. Only the
+    // newest request may fill the list, or a slow answer for the mailbox you
+    // left lands on top of the one you opened.
+    const request = ++mailRequest
+    const query = get().mailQuery
+    // The numbers beside the folders arrive when they arrive. The mail does
+    // not wait for them.
+    const countRequest = ++mailCountRequest
+    void ipc.mailCounts().then(
+      (mailCounts) => {
+        if (countRequest === mailCountRequest) set({ mailCounts })
+      },
+      (e: unknown) => console.error('devdeck: could not count the mail', e),
+    )
+    let mailMessages: MailMessage[]
+    try {
+      mailMessages = await ipc.mailList(query)
+    } catch (e) {
+      // Not an empty mailbox: one that could not be read.
+      if (request === mailRequest) {
+        set({ mailLoading: false, mailError: e instanceof Error ? e.message : String(e) })
+      }
+      return
+    }
+    if (request !== mailRequest) return
+    // Searches are left out: there is no end of them, and nobody returns to one.
+    if (!query.search) mailSeen.set(mailKey(query), mailMessages)
+    set({ mailMessages, mailLoading: false })
     // Keep the selection on something that is still in the list.
     const { mailSelectedId } = get()
     if (mailSelectedId != null && !mailMessages.some((m) => m.id === mailSelectedId)) {
@@ -1421,7 +1455,18 @@ export const useApp = create<AppState>((set, get) => ({
   },
 
   setMailQuery: async (patch) => {
-    set((st) => ({ mailQuery: { ...st.mailQuery, ...patch } }))
+    set((st) => {
+      const mailQuery = { ...st.mailQuery, ...patch }
+      // A different mailbox shows what it held last time, or says it is
+      // loading if it has not been opened yet. Leaving the old mail up under
+      // the new name reads as the click having done nothing.
+      const moved = (['account_id', 'group', 'label'] as const).some(
+        (key) => mailQuery[key] !== st.mailQuery[key],
+      )
+      if (!moved) return { mailQuery }
+      const seen = mailSeen.get(mailKey(mailQuery))
+      return { mailQuery, mailMessages: seen ?? [], mailLoading: !seen }
+    })
     // The account filters both lists, so changing it refreshes the address
     // book as well as the mail -- or Contacts would keep showing the account
     // you just left.
@@ -1474,13 +1519,15 @@ export const useApp = create<AppState>((set, get) => ({
     // have never opened is a network round trip; opening one we have is free.
     await get().setMailQuery({ label: label.remote })
     if (label.synced_at === 0) {
+      mailSyncs++
       set({ mailSyncing: true })
       try {
         await ipc.mailSyncLabel(label.id)
       } catch (e) {
         set({ mailError: e instanceof Error ? e.message : String(e) })
       } finally {
-        set({ mailSyncing: false })
+        mailSyncs = Math.max(0, mailSyncs - 1)
+        set({ mailSyncing: mailSyncs > 0 })
         await get().refreshMail()
         await get().refreshMailLabels()
       }
@@ -1489,7 +1536,22 @@ export const useApp = create<AppState>((set, get) => ({
 
   clearMailError: () => set({ mailError: '' }),
 
+  ingestMailSync: (p) => {
+    const live = useLive.getState()
+    if (p.results) live.setMailSyncResults(p.results)
+    // The end of one sync says nothing about where another one has got to.
+    if (!p.running) live.setMailSync(null)
+    else if (!p.results) live.setMailSync(p)
+    // The backend's word on whether anything is still running outranks the
+    // calls counted here: a reload orphans a call's callback, and a spinner
+    // waiting on that promise would never stop.
+    if (!p.running) mailSyncs = 0
+    if (get().mailSyncing !== p.running) set({ mailSyncing: p.running })
+  },
+
   syncMail: async (accountId = 0) => {
+    mailSyncs++
+    useLive.getState().setMailSyncResults(null)
     set({ mailSyncing: true, mailError: '' })
     try {
       await ipc.mailSync(accountId)
@@ -1498,10 +1560,18 @@ export const useApp = create<AppState>((set, get) => ({
       await get().refreshMailContacts()
       await get().refreshMailLabels()
     } catch (e) {
-      // Failure honesty: never let a failed sync look like an empty inbox.
-      set({ mailError: e instanceof Error ? e.message : String(e) })
+      // Failure honesty: never let a failed sync look like an empty inbox. The
+      // sync's own result already names each account that failed and why, so
+      // this is for a call that died without giving one.
+      if (!useLive.getState().mailSyncResults?.some((r) => r.error)) {
+        set({ mailError: e instanceof Error ? e.message : String(e) })
+      }
     } finally {
-      set({ mailSyncing: false })
+      mailSyncs = Math.max(0, mailSyncs - 1)
+      // Normally already cleared by the backend's last report; this covers a
+      // sync that died before sending one.
+      if (mailSyncs === 0) useLive.getState().setMailSync(null)
+      set({ mailSyncing: mailSyncs > 0 })
     }
   },
 

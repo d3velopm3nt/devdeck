@@ -450,6 +450,10 @@ pub const MAIL_SCHEMA: &str = r#"
             ON mail_messages(account_id, mailbox, uid);
         CREATE INDEX IF NOT EXISTS mail_messages_ts ON mail_messages(ts DESC);
         CREATE INDEX IF NOT EXISTS mail_messages_thread ON mail_messages(thread_key);
+        -- Everything the address book asks of a message, so answering it never
+        -- reads past the bodies, which sit in front of `contact_id` in the row.
+        CREATE INDEX IF NOT EXISTS mail_messages_people ON mail_messages
+            (account_id, contact_id, ts, thread_key, from_addr, to_addrs, cc_addrs);
 
         CREATE TABLE IF NOT EXISTS mail_attachments (
             id INTEGER PRIMARY KEY,

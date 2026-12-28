@@ -448,6 +448,33 @@ export interface MailQuery {
   limit?: number
 }
 
+/** How one account's sync ended. `error` is '' when it worked. */
+export interface MailSyncResult {
+  account_id: number
+  address: string
+  count: number
+  error: string
+}
+
+/** Where a sync has got to. */
+export interface MailSyncProgress {
+  /** False only once no sync at all is left. */
+  running: boolean
+  account_id: number
+  address: string
+  /** Which account of how many, counting from one. */
+  position: number
+  accounts: number
+  /** Accounts in this sync that have not started. */
+  waiting: number[]
+  stage: '' | 'connecting' | 'downloading' | 'saving'
+  folder: string
+  done: number
+  total: number
+  /** Set on the report that ends a sync, and only then. */
+  results: MailSyncResult[] | null
+}
+
 /** A label on the server: a Gmail label, or a folder someone made. */
 export interface MailLabel {
   id: number

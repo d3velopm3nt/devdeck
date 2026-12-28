@@ -15,6 +15,7 @@ import { Icon } from '../../lib/icons'
 import { aiw, type ProviderHealth, type ProviderSetup } from '../../lib/aiw'
 import { ModelPicker } from './ModelPicker'
 import { DEFS, Mark, type Def } from './providerDefs'
+import { CliConnections } from './CliConnections'
 
 const Label = ({ children }: { children: React.ReactNode }) => (
   <div className="mb-1 text-[11px] font-medium text-dim">{children}</div>
@@ -172,7 +173,9 @@ export function ProviderCards({ onChanged }: { onChanged?: () => void }) {
   }
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_424px] items-start gap-5">
+    <>
+    <CliConnections onChanged={onChanged} />
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,360px),1fr))] items-start gap-5">
       {/* gallery */}
       <div className="min-w-0">
         <div className="mb-2 flex items-center gap-2">
@@ -183,18 +186,20 @@ export function ProviderCards({ onChanged }: { onChanged?: () => void }) {
           <span className="text-[10.5px] text-faint">{DEFS.length} available</span>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-2.5">
           {DEFS.map((d) => {
             const on = d.id === selected
             const st = statusOf(d)
             return (
               <button
                 key={d.id}
+                type="button"
+                aria-pressed={on}
                 className="flex items-start gap-2.5 rounded-[7px] border p-3 text-left hover:brightness-110"
                 style={
                   on
-                    ? { borderColor: `rgb(${d.tint})`, background: `rgba(${d.tint},0.07)` }
-                    : { borderColor: '#1e293b', background: '#151923' }
+                    ? { borderColor: `rgb(${d.tint})`, background: `color-mix(in srgb, rgb(${d.tint}) 7%, var(--c-panel))` }
+                    : { borderColor: 'var(--c-line2)', background: 'var(--c-panel)' }
                 }
                 onClick={() => setSelected(d.id)}
               >
@@ -238,8 +243,7 @@ export function ProviderCards({ onChanged }: { onChanged?: () => void }) {
           <div className="overflow-hidden rounded-md border border-line bg-raise">
             {live.length === 0 && (
               <div className="px-3 py-3 text-[11.5px] leading-5 text-muted">
-                Nothing registered — which shouldn&rsquo;t happen, since Mock is always available.
-                That points at a failed read rather than an empty list.
+                No providers available. Connect a provider or refresh to retry loading connections.
               </div>
             )}
             {live.map(([id, label, health]) => (
@@ -485,7 +489,7 @@ export function ProviderCards({ onChanged }: { onChanged?: () => void }) {
           )}
 
           <div className="mt-3 flex items-start gap-2.5 border-t border-line pt-3">
-            <Icon name="secret" size={13} className="mt-px shrink-0 text-indigo-400" />
+            <Icon name="secret" size={13} className="mt-px shrink-0 text-accent" />
             <div className="text-[10.5px] leading-[1.6] text-muted">
               Keys go to Windows Credential Manager under{' '}
               <span className="font-mono text-dim">devdeck:aiw:&lt;provider&gt;</span> — never the
@@ -496,5 +500,6 @@ export function ProviderCards({ onChanged }: { onChanged?: () => void }) {
         </div>
       </div>
     </div>
+    </>
   )
 }

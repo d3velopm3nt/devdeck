@@ -11,7 +11,7 @@
 // tokens and needs to be told which family it is in — Monaco, xterm — so a
 // warm paper theme does not hand the editor a "dark" it never asked for.
 
-export type ThemeId = 'dark' | 'light' | 'claude' | 'vercel' | 'vercel-light' | 'vscode'
+export type ThemeId = 'dark' | 'light' | 'claude' | 'vercel' | 'vercel-light' | 'vscode' | 'chatgpt' | 'github'
 
 /// What a theme *is* underneath the palette, for consumers that only speak
 /// dark or light.
@@ -58,14 +58,14 @@ export const THEMES: ThemeDef[] = [
     label: 'Claude',
     blurb: 'Warm paper and clay — the look of Claude’s apps.',
     scheme: 'light',
-    swatch: { app: '#f0eee6', panel: '#faf9f5', accent: '#c96442', ink: '#1f1e1c' },
+    swatch: { app: '#f0eee6', panel: '#f5f4ee', accent: '#a34a31', ink: '#1f1e1c' },
   },
   {
     id: 'vercel',
     label: 'Vercel',
     blurb: 'Pure black, neutral greys, one blue.',
     scheme: 'dark',
-    swatch: { app: '#000000', panel: '#111111', accent: '#0070f3', ink: '#ededed' },
+    swatch: { app: '#000000', panel: '#111111', accent: '#3b9eff', ink: '#ededed' },
   },
   {
     id: 'vercel-light',
@@ -79,7 +79,19 @@ export const THEMES: ThemeDef[] = [
     label: 'VS Code',
     blurb: 'Dark+ — the editor you already live in.',
     scheme: 'dark',
-    swatch: { app: '#1e1e1e', panel: '#252526', accent: '#007acc', ink: '#d4d4d4' },
+    swatch: { app: '#181818', panel: '#252526', accent: '#4ea1f5', ink: '#e7e7e7' },
+  },
+  {
+    id: 'chatgpt', label: 'ChatGPT',
+    blurb: 'Inspired by ChatGPT: neutral charcoal and a soft mint accent. Unofficial dark palette.',
+    scheme: 'dark',
+    swatch: { app: '#171717', panel: '#212121', accent: '#6ee7b7', ink: '#f5f5f5' },
+  },
+  {
+    id: 'github', label: 'GitHub',
+    blurb: 'Inspired by GitHub: cool dark surfaces and blue links. Unofficial dark palette.',
+    scheme: 'dark',
+    swatch: { app: '#010409', panel: '#161b22', accent: '#79c0ff', ink: '#f0f6fc' },
   },
 ]
 

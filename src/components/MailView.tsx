@@ -1,11 +1,15 @@
+import { FilterTabs } from './ui/DesignSystem'
 // Mail — the reading surface: a thread list and a reader, the same shape as
 // Stash's vault. The reader shows what actually arrived: the rendered HTML
 // body, its attachments, the raw headers, and whatever the assistant has said
 // about the thread.
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { openUrl } from '../lib/ipc'
+import { inspectMailLink } from '../lib/mailLinks'
 import { useApp } from '../store'
 import { MailPaneSwitch } from './MailPaneSwitch'
+import { MailSyncStatus } from './MailSyncStatus'
 import { Icon, type IconName } from '../lib/icons'
 import { fmtAgo } from '../lib/time'
 import type { MailChip, MailMessage } from '../lib/types'
@@ -75,7 +79,7 @@ function ThreadCard({
   return (
     <button
       className={`mb-1.5 block w-full rounded-lg border px-3 py-2.5 text-left ${
-        active ? 'border-indigo-500/50 bg-raise' : 'border-line bg-panel hover:border-line3'
+        active ? 'border-accent/50 bg-raise' : 'border-line bg-panel hover:border-line3'
       }`}
       onClick={onClick}
     >
@@ -129,7 +133,8 @@ function ThreadCard({
 /**
  * The HTML body, in a sandboxed frame with no scripts and no network.
  *
- * `sandbox=""` drops scripts, forms, popups and same-origin access; the CSP
+ * The sandbox blocks scripts, forms and pop-ups. Same-origin access is
+ * only for the trusted parent to intercept clicks. The CSP
  * allows inline styles and `data:` images only. That is what blocks tracking
  * pixels — a remote image is a read receipt you never agreed to — and it is
  * why the mail cannot reach back into DevDeck.
@@ -142,6 +147,97 @@ function HtmlBody({ html }: { html: string }) {
   // heuristic that is wrong in a way nobody can see.
   const [forceLight, setForceLight] = useState(false)
   const dark = theme === 'dark' && !forceLight
+  const [selectedUrl, setSelectedUrl] = useState<string | null>(null)
+  const link = useMemo(() => typeof selectedUrl === 'string' ? inspectMailLink(selectedUrl) : null, [selectedUrl])
+  const [linkError, setLinkError] = useState('')
+  const [opening, setOpening] = useState(false)
+  const [copyStatus, setCopyStatus] = useState('')
+  const linkState = !link ? null : !link.canOpen
+    ? { title: 'Blocked', symbol: '×', tone: 'border-err/40 bg-err/10 text-err' }
+    : link.warnings.length
+      ? { title: 'Use caution', symbol: '!', tone: 'border-warn/40 bg-warn/10 text-warn' }
+      : { title: 'No obvious warnings', symbol: '✓', tone: 'border-ok/40 bg-ok/10 text-ok' }
+  const dialog = useRef<HTMLDialogElement>(null)
+  const removeFrameListeners = useRef<(() => void) | null>(null)
+
+  useEffect(() => () => removeFrameListeners.current?.(), [])
+  useEffect(() => {
+    if (link && dialog.current && !dialog.current.open) dialog.current.showModal()
+  }, [link])
+
+  const preview = useMemo(() => {
+    // Parse in an inert template. Do not give sender-provided links browser
+    // destinations in the frame; the parent handles them after confirmation.
+    const template = document.createElement('template')
+    template.innerHTML = html
+    template.content.querySelectorAll('base, meta, script, iframe, frame, object, embed, link, svg, math, template').forEach((el) => el.remove())
+    const urls: string[] = []
+    template.content.querySelectorAll('*').forEach((el) => {
+      el.removeAttribute('data-devdeck-mail-link')
+      for (const name of el.getAttributeNames()) {
+        if (name.startsWith('on') || ['action', 'formaction', 'ping', 'download', 'target'].includes(name)) el.removeAttribute(name)
+      }
+      const href = el.getAttribute('href')
+      el.removeAttribute('href')
+      el.removeAttribute('xlink:href')
+      if (el.localName === 'a' && href !== null) {
+        el.setAttribute('href', '#')
+        el.setAttribute('data-devdeck-mail-link', String(urls.push(href) - 1))
+      }
+    })
+    return { html: template.innerHTML, urls }
+  }, [html])
+
+  function bindFrame(frame: HTMLIFrameElement) {
+    removeFrameListeners.current?.()
+    const inner = frame.contentDocument
+    if (!inner) return
+    const handle = (event: MouseEvent) => {
+      const target = event.target as Element | null
+      const anchor = target?.closest?.('a')
+      if (!anchor) return
+      event.preventDefault()
+      if (!event.isTrusted) return
+      const key = anchor.getAttribute('data-devdeck-mail-link')
+      if (key === null || !/^\d+$/.test(key)) return
+      const raw = preview.urls[Number(key)]
+      if (raw === undefined) return
+      setLinkError('')
+      setCopyStatus('')
+      setSelectedUrl(raw)
+    }
+    inner.addEventListener('click', handle, true)
+    inner.addEventListener('auxclick', handle, true)
+    removeFrameListeners.current = () => {
+      inner.removeEventListener('click', handle, true)
+      inner.removeEventListener('auxclick', handle, true)
+    }
+  }
+
+  async function copyReviewedLink() {
+    if (!link?.canOpen) return
+    try {
+      await navigator.clipboard.writeText(link.url)
+      setCopyStatus('URL copied.')
+    } catch {
+      setCopyStatus('Could not copy automatically. You can select the URL above.')
+    }
+  }
+
+  async function openReviewedLink() {
+    if (!link?.canOpen || opening) return
+    setOpening(true)
+    setLinkError('')
+    try {
+      await openUrl(link.url)
+      setSelectedUrl(null)
+    } catch {
+      setLinkError('Could not open the default browser.')
+    } finally {
+      setOpening(false)
+    }
+  }
+
 
   const doc = useMemo(() => {
     // Defaults only. Anything the sender styled itself still wins, which is
@@ -152,15 +248,15 @@ function HtmlBody({ html }: { html: string }) {
     return (
       `<!doctype html><html><head><meta charset="utf-8">` +
       `<meta http-equiv="Content-Security-Policy" ` +
-      `content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:">` +
+      `content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'">` +
       `<style>:root{color-scheme:${dark ? 'dark' : 'light'}}` +
       `body{margin:0;padding:4px;font-family:'Segoe UI',system-ui,sans-serif;` +
       `font-size:13px;line-height:1.65;color:${ink};background:${bg};}` +
       `a{color:${dark ? '#818cf8' : '#4f46e5'}}` +
       `img{max-width:100%;height:auto}table{max-width:100%}` +
-      `</style></head><body>${html}</body></html>`
+      `</style></head><body>${preview.html}</body></html>`
     )
-  }, [html, dark])
+  }, [preview.html, dark])
 
   return (
     // Fills the height it is given instead of claiming a fixed 440px. A frame
@@ -170,12 +266,76 @@ function HtmlBody({ html }: { html: string }) {
     <div className="relative flex min-h-0 flex-1 flex-col">
       <iframe
         title="Message body"
-        sandbox=""
+        sandbox="allow-same-origin"
         srcDoc={doc}
+        onLoad={(event) => bindFrame(event.currentTarget)}
         className={`min-h-0 w-full flex-1 rounded-lg border border-line ${
           dark ? 'bg-page' : 'bg-white'
         }`}
       />
+      {link && linkState && (
+        <dialog
+          ref={dialog}
+          aria-labelledby="mail-link-review-title"
+          className="m-auto w-[calc(100%-2rem)] max-h-[90vh] max-w-lg overflow-y-auto rounded-2xl border border-line bg-panel p-0 text-ink shadow-2xl backdrop:bg-black/60"
+          onClose={() => setSelectedUrl(null)}
+        >
+          <div className="p-5 sm:p-6">
+            <p className="mb-2 text-[10px] font-semibold uppercase tracking-widest text-muted">Email link review</p>
+            <h3 id="mail-link-review-title" className="text-lg font-semibold">Open an email link?</h3>
+            <div className={'mt-4 flex gap-3 rounded-xl border p-3 ' + linkState.tone}>
+              <span aria-hidden="true" className="grid h-7 w-7 shrink-0 place-items-center rounded-full border border-current text-sm font-bold">{linkState.symbol}</span>
+              <div>
+                <p className="text-sm font-semibold">{linkState.title}</p>
+                {link.warnings.length ? (
+                  <ul className="mt-1 list-disc space-y-1 pl-4 text-xs leading-relaxed">
+                    {link.warnings.map((warning) => <li key={warning}>{warning}</li>)}
+                  </ul>
+                ) : <p className="mt-1 text-xs leading-relaxed">Basic checks passed. This doesn’t verify the site or its redirects.</p>}
+              </div>
+            </div>
+            <div className="mt-4 rounded-xl border border-line bg-page p-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-semibold uppercase tracking-widest text-muted">Destination</p>
+                  <p dir="ltr" className="mt-1 break-all text-sm font-semibold">{link.host || 'Unavailable'}</p>
+                </div>
+                {link.canOpen && (
+                  <button type="button" onClick={() => void copyReviewedLink()} className="shrink-0 rounded-md border border-line px-2.5 py-1 text-xs hover:bg-hover">Copy URL</button>
+                )}
+              </div>
+              <p className="mt-3 text-[10px] font-semibold uppercase tracking-widest text-muted">Full URL</p>
+              <div dir="ltr" className="mt-1 max-h-36 select-text overflow-auto whitespace-pre-wrap break-all font-mono text-xs leading-relaxed text-body">
+                {link.url || '(empty link)'}
+              </div>
+              {copyStatus && <p role="status" className="mt-2 text-xs text-muted">{copyStatus}</p>}
+            </div>
+            <details className="mt-4 rounded-xl border border-line bg-page/60 px-3 py-2.5">
+              <summary className="cursor-pointer select-none text-sm font-medium">What was checked?</summary>
+              <ul className="mt-2 max-h-44 divide-y divide-line overflow-y-auto">
+                {link.checks.map((check) => (
+                  <li key={check.label} className="space-y-1 py-2 text-xs">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="font-medium">{check.label}</span>
+                      <span className={check.result === 'Passed' ? 'text-ok' : check.result === 'Warning' ? 'text-warn' : check.result === 'Blocked' ? 'text-err' : 'text-muted'}>{check.result}</span>
+                    </div>
+                    <p className="text-muted">{check.detail}</p>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 border-t border-line pt-2 text-xs text-muted">Not checked: site reputation, page contents, or where redirects actually lead. DevDeck didn’t contact the site.</p>
+            </details>
+            {linkError && <p role="alert" className="mt-2 text-sm text-warn">{linkError}</p>}
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-page/60 px-5 py-4 sm:px-6">
+            <p className="text-xs text-muted">{link.canOpen ? 'Opens in your default browser.' : 'DevDeck won’t open this link.'}</p>
+            <div className="ml-auto flex gap-2">
+              <button type="button" autoFocus onClick={() => dialog.current?.close()} className="rounded-lg border border-line px-3 py-2 text-sm hover:bg-hover">{link.canOpen ? 'Cancel' : 'Close'}</button>
+              {link.canOpen && <button type="button" disabled={opening} onClick={() => void openReviewedLink()} className="rounded-lg border border-accent/40 bg-accent/15 px-3 py-2 text-sm font-semibold text-ink hover:bg-accent/25 disabled:opacity-50">{opening ? 'Opening…' : link.warnings.length ? 'Open anyway' : 'Open in browser'}</button>}
+            </div>
+          </div>
+        </dialog>
+      )}
       {theme === 'dark' && (
         <button
           onClick={() => setForceLight((v) => !v)}
@@ -207,21 +367,7 @@ function Tabs({
     { key: 'assistant', label: notes > 0 ? `Assistant · ${notes}` : 'Assistant' },
   ]
   return (
-    <div className="flex gap-0.5 border-b border-line px-5">
-      {items.map((it) => (
-        <button
-          key={it.key}
-          className={`border-b-2 px-3 py-1.5 text-[12px] transition ${
-            tab === it.key
-              ? 'border-indigo-400 text-ink'
-              : 'border-transparent text-muted hover:text-body'
-          }`}
-          onClick={() => setTab(it.key)}
-        >
-          {it.label}
-        </button>
-      ))}
-    </div>
+<div className="ds-view-switch"><FilterTabs label="Message views" value={tab} onChange={setTab} options={items.map(it => ({id:it.key,label:it.label,icon:it.key==='message'?'mail':it.key==='files'?'attachment':it.key==='source'?'code':'ai'}))}/></div>
   )
 }
 
@@ -253,10 +399,10 @@ function AssistantPane() {
         return (
           <div
             key={n.id}
-            className="rounded-lg border border-indigo-500/30 border-l-[3px] border-l-indigo-500 bg-indigo-500/5 px-3.5 py-3"
+            className="rounded-lg border border-indigo-500/30 border-l-[3px] border-l-indigo-500 bg-accent/5 px-3.5 py-3"
           >
             <div className="mb-2 flex items-center gap-2">
-              <Icon name={s.icon} size={13} className="text-indigo-300" />
+              <Icon name={s.icon} size={13} className="text-accent" />
               <span className="text-[12px] font-semibold text-ink">{s.label}</span>
               <span className="ml-auto font-mono text-[9.5px] text-muted">{n.status}</span>
             </div>
@@ -292,6 +438,7 @@ export function MailView() {
     mailBody,
     mailNotes,
     mailSyncing,
+    mailLoading,
     mailError,
     clearMailError,
     mailAccounts,
@@ -316,13 +463,19 @@ export function MailView() {
   const failing =
     mailAccounts.find((a) => a.last_error) ??
     (mailAccounts.length === 1 ? mailAccounts[0] : undefined)
+  // An empty list is about the account you are looking at. Naming whichever
+  // account failed first blamed a healthy mailbox's silence on another one.
+  const emptyFor =
+    mailQuery.account_id == null
+      ? failing
+      : mailAccounts.find((a) => a.id === mailQuery.account_id)
 
   return (
     <div className="flex h-full">
       {/* ---- thread list ---- */}
       <section className="flex w-[400px] shrink-0 flex-col border-r border-line bg-page">
         <MailPaneSwitch />
-        <div className="flex items-center gap-2 border-b border-line px-2.5 py-2">
+        <div className="ds-toolbar border-b border-line px-2.5 py-2" data-density="compact" aria-label="Mail search toolbar">
           <div className="flex flex-1 items-center gap-1.5 rounded border border-line2 bg-page px-2 py-1">
             <Icon name="search" size={12} className="text-faint" />
             <input
@@ -333,7 +486,7 @@ export function MailView() {
             />
           </div>
           <button
-            className="btn-ghost px-1.5 py-1"
+            className="btn-ghost ds-button" data-density="compact"
             title="Fetch new mail"
             disabled={mailSyncing}
             onClick={() => void syncMail()}
@@ -342,20 +495,10 @@ export function MailView() {
           </button>
         </div>
 
+        <MailSyncStatus />
+
         <div className="flex items-center gap-1.5 border-b border-line px-2.5 py-1.5">
-          {CHIPS.map((c) => (
-            <button
-              key={c.key}
-              className={`rounded-full border px-2 py-[2px] font-mono text-[10px] ${
-                mailQuery.chip === c.key
-                  ? 'border-transparent bg-indigo-500/20 text-indigo-300'
-                  : 'border-line2 text-dim hover:bg-hover/50'
-              }`}
-              onClick={() => void setMailQuery({ chip: c.key })}
-            >
-              {c.label}
-            </button>
-          ))}
+          <FilterTabs label="Mail filters" value={mailQuery.chip} onChange={chip=>void setMailQuery({chip})} options={CHIPS.map(c=>({id:c.key,label:c.label,icon:({all:'inbox',unread:'mail',flagged:'star',files:'attachment'} as const)[c.key]}))}/>
           <span className="ml-auto font-mono text-[9.5px] text-faint">{mailMessages.length}</span>
         </div>
 
@@ -394,26 +537,32 @@ export function MailView() {
                   No mail accounts yet.
                   <br />
                   <button
-                    className="mt-2 text-indigo-300 hover:text-ink"
+                    className="mt-2 text-accent hover:text-ink"
                     onClick={() => openMailAccountEditor(0)}
                   >
                     Add one
                   </button>{' '}
                   to start fetching.
                 </>
-              ) : failing?.last_error ? (
+              ) : mailLoading ? (
+                <>Loading mail…</>
+              ) : emptyFor?.last_error ? (
                 <>
-                  Nothing fetched — {failing.address} could not sync.
+                  Nothing fetched — {emptyFor.address} could not sync.
                   <br />
                   <button
-                    className="mt-2 text-indigo-300 hover:text-ink"
-                    onClick={() => openMailAccountEditor(failing.id)}
+                    className="mt-2 text-accent hover:text-ink"
+                    onClick={() => openMailAccountEditor(emptyFor.id)}
                   >
                     Check its settings
                   </button>
                 </>
               ) : (
-                <>Nothing here. Sync, or widen the filters.</>
+                <>
+                  {mailSyncing
+                    ? 'Nothing here yet. A sync is still running.'
+                    : 'Nothing here. Sync, or widen the filters.'}
+                </>
               )}
             </div>
           )}
@@ -513,7 +662,7 @@ export function MailView() {
               ) : tab === 'message' ? (
                 mailBody.body_html ? (
                   <>
-                    <HtmlBody html={mailBody.body_html} />
+                    <HtmlBody key={mailBody.body_html} html={mailBody.body_html} />
                     <div className="mt-1.5 shrink-0 text-[11px] text-muted">
                       Remote images are blocked — a tracking pixel is a read receipt you did not
                       agree to.

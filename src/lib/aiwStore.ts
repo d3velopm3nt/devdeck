@@ -1,3 +1,4 @@
+import {conversationApi,type ConversationInput} from './conversation'
 // Assistant UI state.
 //
 // Kept in its own store rather than bolted onto the main one: nothing here is
@@ -78,6 +79,7 @@ interface AiwState {
   conversations: ConversationSummary[]
   conversation: ConversationMeta | null
   sending: boolean
+  sendingConversationId: string | null
   /// The assistant's own failures.
   ///
   /// Separate from `error` on purpose: that one gates the whole module behind a
@@ -126,6 +128,7 @@ interface AiwState {
   deleteConversation: (id: string) => Promise<void>
   focusConversation: (projectId?: string) => Promise<void>
   send: (text: string) => Promise<void>
+  sendInput: (input: ConversationInput) => Promise<boolean>
   resolveApproval: (id: string, decision: ApprovalDecision) => Promise<void>
   refreshContext: () => Promise<void>
   runDemo: () => Promise<void>
@@ -163,6 +166,7 @@ export const useAiw = create<AiwState>((set, get) => ({
   conversations: [],
   conversation: null,
   sending: false,
+  sendingConversationId: null,
   chatError: null,
   streaming: '',
   streamingSteps: [],
@@ -389,9 +393,11 @@ export const useAiw = create<AiwState>((set, get) => ({
     }
   },
 
-  send: async (text) => {
+  send: async (text) => { await get().sendInput({text,context:[],skills:[]}) },
+  sendInput: async (input) => {
+    const text=input.text
     const conv = get().conversation
-    if (!conv || !text.trim() || get().sending) return
+    if (!conv || !text.trim() || get().sending) return false
 
     // Show what was said before the round-trip. The reply can take a while —
     // several provider turns, possibly an approval prompt — and a message that
@@ -399,13 +405,14 @@ export const useAiw = create<AiwState>((set, get) => ({
     const pending: ChatMessage = { at: new Date().toISOString(), from: 'user', text: text.trim() }
     set({
       sending: true,
+      sendingConversationId: conv.id,
       streaming: '',
       streamingSteps: [],
       conversation: { ...conv, messages: [...conv.messages, pending] },
     })
 
     try {
-      const reply: AssistantReply = await aiw.sendMessage(conv.id, text.trim())
+      const reply: AssistantReply = await conversationApi.send(conv.id, input)
       // Re-read rather than splicing the optimistic message: the backend
       // decided the timestamps, the tool steps and the title, and a transcript
       // assembled from two sources drifts.
@@ -413,8 +420,9 @@ export const useAiw = create<AiwState>((set, get) => ({
       // The preview is dropped the moment the record arrives; keeping both
       // would show every reply twice.
       set({
-        conversation: fresh,
+        conversation: get().conversation?.id === conv.id ? fresh : get().conversation,
         sending: false,
+        sendingConversationId: null,
         chatError: null,
         streaming: '',
         streamingSteps: [],
@@ -422,6 +430,7 @@ export const useAiw = create<AiwState>((set, get) => ({
       await get().loadConversations()
       // Delegation started real sessions; the rest of the workspace is now stale.
       if (reply.delegated.length > 0) void get().refresh()
+      return true
     } catch (e) {
       // Put the failure in the transcript rather than only in a banner — you
       // need to see which message did not get through.
@@ -437,9 +446,10 @@ export const useAiw = create<AiwState>((set, get) => ({
         sending: false,
         streaming: '',
         streamingSteps: [],
-        chatError: say(e),
-        conversation: current ? { ...current, messages: [...current.messages, failed] } : current,
+        chatError: current?.id === conv.id ? say(e) : get().chatError,
+        conversation: current?.id === conv.id ? { ...current, messages: [...current.messages, failed] } : current,
       })
+      return false
     }
   },
 

@@ -16,7 +16,7 @@
 // nothing a view shows does not re-render it.
 
 import { create } from 'zustand'
-import type { LogEntry, ProcStat } from './lib/types'
+import type { LogEntry, MailSyncProgress, MailSyncResult, ProcStat } from './lib/types'
 
 export const LOG_UI_LIMIT = 5000
 /** Warn/error lines Home's issue feed shows, newest first. */
@@ -35,6 +35,12 @@ interface LiveState {
   tail: LogEntry[]
   byService: Record<number, LogEntry[]>
   stats: ProcStat[]
+  /** Here because a first sync reports several times a second. */
+  mailSync: MailSyncProgress | null
+  /** How the last sync ended, until it is dismissed or another starts. */
+  mailSyncResults: MailSyncResult[] | null
+  setMailSync: (p: MailSyncProgress | null) => void
+  setMailSyncResults: (r: MailSyncResult[] | null) => void
   appendLog: (e: LogEntry) => void
   /** Replace the whole buffer (the backlog read at bootstrap). */
   setLogs: (logs: LogEntry[]) => void
@@ -159,6 +165,10 @@ export const useLive = create<LiveState>((set) => ({
   logs: [],
   ...EMPTY,
   stats: [],
+  mailSync: null,
+  mailSyncResults: null,
+  setMailSync: (mailSync) => set({ mailSync }),
+  setMailSyncResults: (mailSyncResults) => set({ mailSyncResults }),
   appendLog: (e) => {
     pending.push(e)
     if (flushQueued) return

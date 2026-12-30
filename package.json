@@ -33,7 +33,11 @@
     "lint": "oxlint && node scripts/check-store-selectors.mjs && node scripts/check-sync-commands.mjs",
     "preview": "vite preview",
     "tauri": "tauri",
-    "mobile:voice": "node scripts/build-mobile-voice.mjs"
+    "mobile:voice": "node scripts/build-mobile-voice.mjs",
+    "design:astryx": "vite --config design/astryx/vite.config.ts",
+    "design:astryx:build": "vite build --config design/astryx/vite.config.ts",
+    "design:astryx:check": "node design/astryx/check.mjs",
+    "design:astryx:typecheck": "tsc -p design/astryx/tsconfig.json"
   },
   "dependencies": {
     "@huggingface/transformers": "3.8.1",
@@ -60,6 +64,10 @@
     "zustand": "^5.0.14"
   },
   "devDependencies": {
+    "@astryxdesign/cli": "0.7.36",
+    "@astryxdesign/core": "0.7.36",
+    "@astryxdesign/theme-neutral": "0.7.36",
+    "@stylexjs/stylex": "0.19.0",
     "@tauri-apps/cli": "^2.11.4",
     "@types/node": "^24.13.2",
     "@types/qrcode": "^1.5.6",
@@ -68,6 +76,7 @@
     "@vitejs/plugin-react": "^6.0.3",
     "esbuild": "0.28.2",
     "oxlint": "^1.71.0",
+    "playwright": "1.62.1",
     "typescript": "~6.0.2",
     "vite": "^8.1.1"
   }

@@ -1509,6 +1509,10 @@ impl ToolService {
     }
 
     fn dispatch(&self, call: &ToolCall, scope: &EventScope, agent_id: &str) -> ToolResult {
+        let owner = crate::plugin_lifecycle::current_owner().unwrap_or(if agent_id == super::assistant::ASSISTANT_ID { "devdeck.chat" } else { "devdeck.work" });
+        let _native = match crate::plugin_lifecycle::enter(owner) {
+            Ok(lease) => lease, Err(error) => return ToolResult::failed(call, error).refused(),
+        };
         match call.tool.as_str() {
             TOOL_FEEDS => {
                 if call.action != "read" || call.args.as_object().map_or(true, |a| a.len() != 1) {
@@ -1837,6 +1841,7 @@ impl ToolService {
 
 /// Run a shell command in `dir`, returning (exit code, combined output).
 fn run_shell(dir: &Path, command: &str) -> Result<(i32, String), String> {
+    let native = crate::plugin_lifecycle::enter(crate::plugin_lifecycle::current_owner().unwrap_or("devdeck.work"))?;
     let mut cmd = if cfg!(windows) {
         let mut c = Command::new("cmd");
         c.args(["/C", command]);
@@ -1852,7 +1857,7 @@ fn run_shell(dir: &Path, command: &str) -> Result<(i32, String), String> {
         .stderr(Stdio::piped());
     no_window(&mut cmd);
 
-    let out = cmd.output().map_err(|e| format!("{command}: {e}"))?;
+    let out = crate::plugin_process::output(cmd, &native, None).map_err(|e| format!("{command}: {e}"))?;
     let mut text = String::from_utf8_lossy(&out.stdout).to_string();
     let errs = String::from_utf8_lossy(&out.stderr);
     if !errs.trim().is_empty() {

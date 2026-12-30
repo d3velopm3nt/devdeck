@@ -5,12 +5,16 @@
 // lib/ipc wrappers — is the code that ships.
 
 import { SEED } from './seed'
+import { nativePluginInvoke } from './nativePlugins'
+import { externalPluginInvoke } from './externalPlugins'
 
 const store: Record<string, unknown> = {}
 
 export async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   const handler = (SEED as Record<string, (a?: Record<string, unknown>) => unknown>)[cmd]
   if (handler) return handler(args) as T
+  if (cmd.startsWith('native_plugins_')) return nativePluginInvoke(cmd, args) as T
+  if (cmd.startsWith('external_plugins_')) return externalPluginInvoke(cmd, args) as T
   // Unknown commands answer the way the real ones shape their results, so a
   // missing mock degrades into an empty list rather than a crash.
   // Anything unmocked answers with an empty list. Commands that hand back a

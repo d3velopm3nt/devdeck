@@ -18,7 +18,7 @@
 //! through `ToolService`, which asks the matrix and the approval broker first.
 //! This is the thing that finally runs a call that was already allowed.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
@@ -57,6 +57,7 @@ pub trait Transport: Send {
 pub struct StdioTransport {
     child: Child,
     out: BufReader<std::process::ChildStdout>,
+    owner: Option<(OwnedProcesses, String)>,
 }
 
 #[cfg(windows)]
@@ -146,6 +147,7 @@ impl StdioTransport {
         Ok(Self {
             child,
             out: BufReader::new(out),
+            owner: None,
         })
     }
 
@@ -185,8 +187,15 @@ impl Drop for StdioTransport {
     fn drop(&mut self) {
         // A server left running after its client is gone is a process nobody
         // owns. Ask, then insist.
-        let _ = self.child.kill();
+        crate::plugin_process::kill_tree(&mut self.child);
         let _ = self.child.wait();
+        if let Some((processes, server)) = &self.owner {
+            let mut processes = processes.lock().unwrap();
+            if let Some(pids) = processes.get_mut(server) {
+                pids.remove(&self.child.id());
+                if pids.is_empty() { processes.remove(server); }
+            }
+        }
     }
 }
 
@@ -466,6 +475,8 @@ struct Running {
     tools: Vec<McpTool>,
     pid: u32,
     started_at: String,
+    // Dropped after the transport kills and reaps its child.
+    _native: crate::plugin_lifecycle::Lease,
 }
 
 /// What is running right now, for the Processes surface.
@@ -483,7 +494,10 @@ pub struct ServerStatus {
 #[derive(Default)]
 pub struct Hub {
     running: Mutex<HashMap<String, Running>>,
+    processes: OwnedProcesses,
 }
+
+type OwnedProcesses = Arc<Mutex<HashMap<String, HashSet<u32>>>>;
 
 impl Hub {
     pub fn new() -> Arc<Self> {
@@ -495,6 +509,7 @@ impl Hub {
     /// Idempotent, because two agents asking at once must not produce two
     /// processes: the second finds the first already there.
     pub fn ensure(&self, spec: &ServerSpec) -> Result<Vec<McpTool>, String> {
+        let native = crate::plugin_lifecycle::enter("devdeck.community")?;
         {
             let running = self.running.lock().unwrap();
             if let Some(r) = running.get(&spec.id) {
@@ -503,13 +518,20 @@ impl Hub {
         }
         let (program, args) = split_command(&spec.command)
             .ok_or_else(|| format!("'{}' has no command to run", spec.id))?;
-        let transport = StdioTransport::spawn(&program, &args, None)?;
+        let mut transport = StdioTransport::spawn(&program, &args, None)?;
         let pid = transport.pid();
+        {
+            let mut processes = self.processes.lock().unwrap();
+            if native.cancelled() { return Err("Community plugin stopped during MCP startup".into()); }
+            processes.entry(spec.id.clone()).or_default().insert(pid);
+            transport.owner = Some((self.processes.clone(), spec.id.clone()));
+        }
         let mut client = Client::new(transport);
         let info = client.initialize()?;
         let tools = client.list_tools()?;
 
         let mut running = self.running.lock().unwrap();
+        if native.cancelled() { return Err("Community plugin stopped during MCP startup".into()); }
         // Someone may have won the race while we were handshaking. Theirs is
         // as good as ours, and ours is dropped — which kills its process.
         if let Some(r) = running.get(&spec.id) {
@@ -518,6 +540,7 @@ impl Hub {
         running.insert(
             spec.id.clone(),
             Running {
+                _native: native,
                 client,
                 info,
                 tools: tools.clone(),
@@ -530,6 +553,7 @@ impl Hub {
 
     /// Call a tool on a server, starting the server if it is not up.
     pub fn call(&self, spec: &ServerSpec, tool: &str, args: Value) -> Result<String, String> {
+        let _native = crate::plugin_lifecycle::enter("devdeck.community")?;
         self.ensure(spec)?;
         let mut running = self.running.lock().unwrap();
         let r = running
@@ -552,8 +576,18 @@ impl Hub {
     }
 
     pub fn stop(&self, server: &str) -> bool {
+        let pids = self.processes.lock().unwrap().get(server).cloned().unwrap_or_default();
+        for pid in pids { crate::plugin_process::kill_pid(pid); }
         // Dropping the client drops the transport, which kills the child.
         self.running.lock().unwrap().remove(server).is_some()
+    }
+
+    pub fn stop_all(&self) {
+        // The RPC map can be locked by a hung stdio read. Kill tracked owned
+        // children first so that read unblocks before taking the map lock.
+        let pids: Vec<u32> = self.processes.lock().unwrap().values().flat_map(|pids| pids.iter().copied()).collect();
+        for pid in pids { crate::plugin_process::kill_pid(pid); }
+        self.running.lock().unwrap().clear();
     }
 
     pub fn statuses(&self) -> Vec<ServerStatus> {
@@ -884,6 +918,46 @@ process.stdin.on("data", (d) => {
             "stopping takes the process with it"
         );
         let _ = std::fs::remove_file(&script);
+    }
+
+    #[test]
+    fn stop_all_unblocks_a_hung_stdio_call_before_locking_the_client_map() {
+        let Some(node) = node() else { return };
+        let script = std::env::temp_dir().join(format!("devdeck-mcp-hung-{}.mjs", std::process::id()));
+        let marker = script.with_extension("ready");
+        let _ = std::fs::remove_file(&marker);
+        let server = format!("import {{ writeFileSync }} from 'node:fs';\n{}", SERVER.replace(
+            "const a = (msg.params && msg.params.arguments) || {};",
+            "const a = (msg.params && msg.params.arguments) || {}; if (a.hang) { writeFileSync(process.argv[2], 'ready'); continue; }",
+        ));
+        std::fs::write(&script, server).unwrap();
+        let hub = Hub::new();
+        let spec = ServerSpec { id: "hung".into(), name: "Hung".into(),
+            command: format!("{node} \"{}\" \"{}\"", script.display(), marker.display()) };
+        hub.ensure(&spec).unwrap();
+        let pid = hub.statuses()[0].pid;
+        let calls = hub.clone();
+        let call = std::thread::spawn(move || calls.call(&spec, "shout", json!({"hang": true})));
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !marker.exists() && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        if !marker.exists() {
+            crate::plugin_process::kill_pid(pid);
+            panic!("MCP fixture did not enter its blocked call");
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        let stops = hub.clone();
+        let stop = std::thread::spawn(move || { stops.stop_all(); tx.send(()).unwrap(); });
+        let stopped = rx.recv_timeout(std::time::Duration::from_secs(5));
+        if stopped.is_err() { crate::plugin_process::kill_pid(pid); }
+        assert!(stopped.is_ok(), "stop must kill the child before waiting on the client lock");
+        stop.join().unwrap();
+        assert!(call.join().unwrap().is_err());
+        assert!(hub.statuses().is_empty());
+        assert!(hub.processes.lock().unwrap().is_empty());
+        let _ = std::fs::remove_file(script);
+        let _ = std::fs::remove_file(marker);
     }
 
     #[test]

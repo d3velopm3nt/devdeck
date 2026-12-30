@@ -18,7 +18,7 @@ import { assembleWork, workState } from '../lib/workHub'
 // as an initialled avatar: a flyout would hide which solution you are in, which
 // is the question this rail exists to answer.
 
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { useApp, type RailView } from '../store'
@@ -35,27 +35,10 @@ import './rail.css'
 import { TeamsNavigation } from './TeamsNavigation'
 import { useChatWorkspace } from '../lib/chatWorkspace'
 import { openTeamView, useTeamNavigation } from '../lib/teamNavigation'
+import { usePlugins } from '../plugins/runtime'
+import { migratePluginDestination, pageDestination } from '../plugins/sdk'
 
 type Item = { view: RailView; icon: IconName; label: string }
-
-// Shared destinations remain available regardless of the selected space.
-const SHARED: Item[] = [
-  { view: 'connectors', icon: 'puzzle', label: 'Connectors' },
-  { view: 'github', icon: 'github', label: 'GitHub' },
-
-  { view: 'calendar', icon: 'schedule', label: 'Calendar' },
-  { view: 'mail', icon: 'mail', label: 'Mail' },
-]
-
-// Advanced surfaces stay behind one expandable entry.
-const TOOLS: Item[] = [
-  { view: 'workers', icon: 'agent', label: 'Agent Library' },
-  { view: 'home', icon: 'home', label: 'Operations' },
-  { view: 'connections', icon: 'database', label: 'Connections' },
-  { view: 'analytics', icon: 'history', label: 'Analytics' },
-  { view: 'stash', icon: 'stash', label: 'Stash' },
-  { view: 'machine', icon: 'machine', label: 'Machine' },
-]
 
 const KEY = 'devdeck.rail.expanded'
 /// Whether the Tools sub-menu is open. Closed by default — the point of the
@@ -170,6 +153,12 @@ function Rule({ expanded }: { expanded: boolean }) {
 }
 
 export function Rail() {
+  const { navigation } = usePlugins()
+  const pluginItems = navigation.map(page => ({ view: pageDestination(page), icon: page.icon, label: page.title, group: page.group, order: page.order ?? 100 })).sort((a, b) => a.order - b.order)
+  const primary: Item[] = pluginItems.filter(item => item.group === 'primary')
+  const tools: Item[] = pluginItems.filter(item => item.group === 'tools')
+  const shared: Item[] = pluginItems.filter(item => item.group === 'shared')
+  const inboxVisible = pluginItems.some(item => item.view === 'inbox')
   const { ref, width, max, setWidth } = useRailWidth()
   const [dragging, setDragging] = useState(false)
   const {
@@ -195,6 +184,7 @@ export function Rail() {
   const aiw = useAiw()
   const [requestCount, setRequestCount] = useState(0)
   useEffect(() => {
+    if (!inboxVisible) return
     let alive = true
     const refresh = async () => {
       try { const rows = await invoke<{ status: string }[]>('inbox_requests'); if (alive) setRequestCount(rows.filter(r => r.status === 'needs-you').length) }
@@ -204,7 +194,7 @@ export function Rail() {
     const off = listen('devdeck:inbox', () => { void refresh() })
     void off.then(() => refresh()).catch(() => { if (alive) setRequestCount(0) })
     return () => { alive = false; void off.then(fn => fn()) }
-  }, [activeWorkspaceId])
+  }, [activeWorkspaceId, inboxVisible])
   const anyRunning = Object.values(svcStates).some((s) => s.status === 'running')
   // What the Inbox holds, which is only what needs you: an agent stopped on a
   // clock, work that cannot continue, something that ran and failed.
@@ -223,7 +213,7 @@ export function Rail() {
   const broken = unreadFailures(activity, marks).length
   const unreadCount = waiting + broken + requestCount
   // Work counts describe work-item states; team entries show live agents.
-  const { data: workData } = useWorkData(nodes)
+  const { data: workData } = useWorkData(nodes, pluginItems.some(item => item.view === 'team'))
   const workScope = spaceScopeId == null ? null : new Set(subtreeIds(nodes, spaceScopeId))
   const workCounts = { blocked: 0, review: 0, working: 0 }
   for (const card of assembleWork(workData.records, workData.legacy, workData.monitor, workData.workflows, workData.claims)) {
@@ -237,8 +227,8 @@ export function Rail() {
   const [toolsOpen, setToolsOpen] = useState(() => localStorage.getItem(TOOLS_OPEN_KEY) === '1')
   useEffect(() => localStorage.setItem(TOOLS_OPEN_KEY, toolsOpen ? '1' : '0'), [toolsOpen])
   const [lastTool, setLastTool] = useState<RailView>(() => {
-    const v = localStorage.getItem(LAST_TOOL_KEY) as RailView | null
-    return v && TOOLS.some((t) => t.view === v) ? v : 'home'
+    const saved = localStorage.getItem(LAST_TOOL_KEY)
+    return saved ? migratePluginDestination(saved) as RailView : 'home'
   })
 
   // The folders you opened most recently, in this workspace.
@@ -266,7 +256,18 @@ export function Rail() {
 
 
 
-  const onProjects = railView === 'projects'
+  const navigate = (item: Item) => {
+    if (item.view === 'projects') { go(null); return }
+    if (item.view === 'team') { openTeamView('', 'work'); return }
+    if (item.view === 'workers') { useChatWorkspace.setState({ designerTeam: undefined }); useTeamNavigation.setState({ directory: 'library' }) }
+    setRailView(item.view)
+  }
+  const renderItem = (item: Item) => <RailButton key={item.view} label={item.label} icon={item.icon}
+    active={railView === item.view && (item.view !== 'projects' || activeSolutionId == null)} expanded={expanded}
+    count={item.view === 'inbox' ? unreadCount : undefined} alarm={item.view === 'inbox' && broken > 0}
+    workCounts={item.view === 'team' ? workCounts : undefined}
+    dot={(item.view === 'mail' && (mailCounts?.unread ?? 0) > 0) || (item.view === 'projects' && anyRunning)}
+    onClick={() => navigate(item)} />
 
   return (
     <nav
@@ -281,33 +282,9 @@ export function Rail() {
       <div className="mb-3 w-full shrink-0">
         <SpaceSwitcher spaces={nodes.filter(n => n.parent_id == null)} value={spaceScopeId} expanded={expanded} onChange={setSpaceScope} />
       </div>
-      <RailButton
-        label="Today"
-        icon="schedule"
-        active={railView === 'today'}
-        expanded={expanded}
-        onClick={() => setRailView('today')}
-      />
+      {primary.map(item => <Fragment key={item.view}>{renderItem(item)}{item.view === 'team' && <TeamsNavigation expanded={expanded} />}</Fragment>)}
 
-      <RailButton label="Work" icon="check" active={railView === 'team'} expanded={expanded} workCounts={workCounts}
-        onClick={() => openTeamView('', 'work')} />
-      <RailButton label="Chat" icon="ai" active={railView === 'chat'} expanded={expanded}
-        onClick={() => setRailView('chat')} />
-      <TeamsNavigation expanded={expanded}/>
-
-      {/* The tree of everything: areas, folders, clients and projects. Called
-          Spaces again now the workspace tabs are gone — the word meant two
-          things while they existed, and it means one now. */}
-      <RailButton
-        label="Spaces"
-        icon="workspace"
-        active={onProjects && activeSolutionId == null}
-        expanded={expanded}
-        dot={anyRunning}
-        onClick={() => go(null)}
-      />
-
-      {expanded && recentNodes.length > 0 && (
+      {pluginItems.some(item => item.view === 'projects') && expanded && recentNodes.length > 0 && (
         <div className="px-2 pb-px pt-1 text-[9px] font-semibold uppercase tracking-[0.07em] text-faint">
           Recent
         </div>
@@ -316,7 +293,7 @@ export function Rail() {
       {/* A recent folder opens its bot's page when it has one — the bot is
           how you talk to a space that is being managed — and its thread when
           it does not, which is where "New bot here" lives. */}
-      {recentNodes.map((n) => {
+      {pluginItems.some(item => item.view === 'projects') && recentNodes.map((n) => {
         const bot = bots.find((b) => b.node_id === n.id)
         return (
           <RailButton
@@ -334,32 +311,9 @@ export function Rail() {
         )
       })}
 
-      <Rule expanded={expanded} />
-      {expanded && <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-faint">Shared</div>}
-      <RailButton
-        label="Inbox"
-        icon="inbox"
-        active={railView === 'inbox'}
-        expanded={expanded}
-        count={unreadCount}
-        alarm={broken > 0}
-        onClick={() => setRailView('inbox')}
-      />
-
-      {SHARED.map((it) => (
-        <RailButton
-          key={it.view}
-          label={it.label}
-          icon={it.icon}
-          active={railView === it.view}
-          expanded={expanded}
-          // A dot rather than a count: unread mail is worth noticing and is
-          // not something the team is waiting on you for, which is what the
-          // numbered badge above means.
-          dot={it.view === 'mail' && (mailCounts?.unread ?? 0) > 0}
-          onClick={() => { setRailView(it.view); if (it.view === 'workers') useTeamNavigation.setState({ directory:'library' }) }}
-        />
-      ))}
+      {shared.length > 0 && <><Rule expanded={expanded} />
+        {expanded && <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-faint">Shared</div>}
+        {shared.map(renderItem)}</>}
 
       <div className="rail-spacer" />
 
@@ -372,15 +326,15 @@ export function Rail() {
           the icon opens whichever tool was last used — the same fallback Team
           makes, and for the same reason: an icon that does nothing is worse
           than an icon that guesses well. */}
-      <div className="relative">
+      {tools.length > 0 && <div className="relative">
         <RailButton
           label="Tools"
           icon="tool"
-          active={TOOLS.some((t) => t.view === railView)}
+          active={tools.some((t) => t.view === railView)}
           expanded={expanded}
           onClick={() => {
             if (expanded) setToolsOpen((o) => !o)
-            else setRailView(lastTool)
+            else navigate(tools.find(t => t.view === lastTool) ?? tools[0])
           }}
         />
         {expanded && (
@@ -396,10 +350,10 @@ export function Rail() {
             <Icon name={toolsOpen ? 'chevron-down' : 'chevron-right'} size={13} />
           </button>
         )}
-      </div>
+      </div>}
       {expanded &&
         toolsOpen &&
-        TOOLS.map((t) => (
+        tools.map((t) => (
           <button
             key={t.view}
             className={`flex h-7 w-full items-center gap-2 rounded-lg pl-8 pr-2 text-[11.5px] ${
@@ -408,8 +362,7 @@ export function Rail() {
             onClick={() => {
               localStorage.setItem(LAST_TOOL_KEY, t.view)
               setLastTool(t.view)
-              if (t.view === 'workers') { useChatWorkspace.setState({ designerTeam:undefined }); useTeamNavigation.setState({ directory:'library' }) }
-              setRailView(t.view)
+              navigate(t)
             }}
           >
             <Icon name={t.icon} size={12} className="shrink-0" />

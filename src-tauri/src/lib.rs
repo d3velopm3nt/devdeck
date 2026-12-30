@@ -52,6 +52,11 @@ mod db;
 mod deck;
 mod eventlog;
 mod notifications;
+mod plugin_lifecycle;
+mod plugin_process;
+mod native_plugins;
+mod external_packages;
+mod external_plugins;
 mod events;
 mod execution_policy;
 mod files;
@@ -73,6 +78,7 @@ mod design_system_model;
 mod design_systems;
 mod machine;
 mod mail;
+mod mail_mcp_diagnostics;
 mod mail_sync;
 mod mailfiles;
 mod manager_team;
@@ -668,6 +674,7 @@ pub fn run() {
     // exists (tauri::app::Builder::build passes `self.state` into
     // AppManager::with_handlers), which closes the race outright.
     let conn = db::open();
+    let native_plugins = native_plugins::NativePlugins::load(&conn);
     legacy::import_if_needed(&conn);
 
     // Re-register the saved global hotkey on startup.
@@ -820,6 +827,7 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         // Managed here, not in `setup` — see the note at the top of `run`.
         .manage(db::Db(Mutex::new(conn)))
+        .manage(native_plugins)
         .manage(Arc::new(pty::PtyManager::default()))
         .manage(Arc::new(services::ServiceManager::default()))
         .manage(stash_state)
@@ -840,6 +848,7 @@ pub fn run() {
                 connector_policy::install(guard.clone());
                 ws.providers.lock().unwrap().set_connector_guard(guard);
                 ws.set_feed_consumer(Arc::new(move |id, agent, project| {
+                    let _native = plugin_lifecycle::enter("devdeck.connectors")?;
                     let db = handle.state::<db::Db>();
                     let conn = db.conn();
                     connector_model::read_cached(&conn, id, agent, project)
@@ -853,7 +862,8 @@ pub fn run() {
             // reads installed servers from disk.
             {
                 let h = app.handle().clone();
-                std::thread::spawn(move || {
+                plugin_lifecycle::spawn("devdeck.community", move |lease| {
+                    if lease.cancelled() { return; }
                     match (
                         h.try_state::<db::Db>(),
                         h.try_state::<Arc<aiw::state::Workspace>>(),
@@ -869,6 +879,7 @@ pub fn run() {
                         // happened and nothing said so.
                         _ => eprintln!("[community] MCP servers not registered: app state missing at setup"),
                     }
+                    while !lease.wait_cancelled(std::time::Duration::from_secs(3600)) {}
                 });
             }
 
@@ -880,8 +891,8 @@ pub fn run() {
             // while nothing was watching.
             {
                 let h = app.handle().clone();
-                std::thread::spawn(move || {
-                    std::thread::sleep(std::time::Duration::from_secs(4));
+                plugin_lifecycle::spawn("devdeck.work", move |lease| {
+                    if lease.wait_cancelled(std::time::Duration::from_secs(4)) { return; }
                     // Managers move out of their folders. Once, ever, and it
                     // does its file writing on this thread rather than on the
                     // path the window is waiting on.
@@ -916,13 +927,20 @@ pub fn run() {
                     // about them. Once, ever, before the first tick can add
                     // any of its own.
                     calls::tell_the_missed_failures(&h);
-                    schedule::tick(&h, true);
-                    // A deadline is only worth writing down if it comes and
-                    // finds you. Same clock, same tick: nothing new to run.
+                    schedule::tick(&h, true, "devdeck.work");
+                    while !lease.wait_cancelled(std::time::Duration::from_secs(30)) {
+                        schedule::tick(&h, false, "devdeck.work");
+                    }
+                });
+            }
+            {
+                let h = app.handle().clone();
+                plugin_lifecycle::spawn("devdeck.calendar", move |lease| {
+                    if lease.wait_cancelled(std::time::Duration::from_secs(4)) { return; }
+                    schedule::tick(&h, true, "devdeck.calendar");
                     calendar::check_deadlines(&h);
-                    loop {
-                        std::thread::sleep(std::time::Duration::from_secs(30));
-                        schedule::tick(&h, false);
+                    while !lease.wait_cancelled(std::time::Duration::from_secs(30)) {
+                        schedule::tick(&h, false, "devdeck.calendar");
                         calendar::check_deadlines(&h);
                     }
                 });
@@ -1035,7 +1053,8 @@ pub fn run() {
                     // A routine can be a rhythm or a thing that happens.
                     // Tests failing on master is the example everyone gives,
                     // and it is not a time of day.
-                    if crate::schedule::TRIGGERS.contains(&ev.kind.as_str()) {
+                    if crate::schedule::TRIGGERS.contains(&ev.kind.as_str())
+                        && (plugin_lifecycle::enabled("devdeck.work") || plugin_lifecycle::enabled("devdeck.calendar")) {
                         let h = emit_handle.clone();
                         let kind = ev.kind.clone();
                         let project = ev.scope.project_id.clone();
@@ -1057,7 +1076,8 @@ pub fn run() {
             // stored screenshot's text, and the window should not wait for it.
             {
                 let h = app.handle().clone();
-                std::thread::spawn(move || {
+                plugin_lifecycle::spawn("devdeck.stash", move |lease| {
+                    if lease.cancelled() { return; }
                     let Some(db) = h.try_state::<db::Db>() else { return };
                     let conn = db.conn();
                     let _ = stash::prune(&conn, stash_retention);
@@ -1074,6 +1094,7 @@ pub fn run() {
                             );
                         }
                     }
+                    while !lease.wait_cancelled(std::time::Duration::from_secs(3600)) {}
                 });
             }
 
@@ -1149,7 +1170,18 @@ pub fn run() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(native_plugins::guarded(tauri::generate_handler![
+            external_plugins::external_plugins_inspect,
+            external_plugins::external_plugins_install,
+            external_plugins::external_plugins_list,
+            external_plugins::external_plugins_read,
+            external_plugins::external_plugins_usage,
+            external_plugins::external_plugins_set_enabled,
+            external_plugins::external_plugins_uninstall,
+            external_plugins::external_plugins_rollback,
+            native_plugins::native_plugins_bootstrap,
+            native_plugins::native_plugins_status,
+            native_plugins::native_plugins_set_enabled,
             app_ready,
             hotkey_apply,
             widget_toggle,
@@ -1360,6 +1392,7 @@ pub fn run() {
             conn::conn_query_delete,
             conn::conn_runs_list,
             mail::mail_accounts_list,
+            mail_mcp_diagnostics::mail_mcp_diagnostics,
             mail::mail_account_save,
             mail::mail_account_delete,
             mail::mail_account_set_password,
@@ -1613,7 +1646,7 @@ pub fn run() {
             aiw::commands::aiw_pending_approvals,
             aiw::commands::aiw_resolve_approval,
             aiw::commands::aiw_reset,
-        ])
+        ]))
         .run(tauri::generate_context!())
         .expect("error while running DevDeck");
 }

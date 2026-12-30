@@ -1517,6 +1517,7 @@ pub async fn aiw_send_message(
 ) -> Result<AssistantReply, String> {
     let workspace = ws.inner().clone();
     blocking(move || {
+        let _native = crate::plugin_lifecycle::enter("devdeck.chat")?;
         let convs = workspace.convs()?;
         if let Some(work_item) = convs.load(&conversation_id)?.work_item {
             let item = crate::work_conversations::subjects(&app.state::<crate::db::Db>())?.into_iter().find(|s|s.id==work_item).ok_or("Linked work item is unavailable. Refresh Work before sending.")?;
@@ -1579,6 +1580,7 @@ pub async fn aiw_team_planner_send(
     }
     let workspace = ws.inner().clone();
     blocking(move || {
+        let _native = crate::plugin_lifecycle::enter("devdeck.agents")?;
         let agent = ensure_team_planner(&workspace)?;
         let mut persona = super::assistant::Persona::agent_in_thread(&agent, "Team planning");
         persona.system = format!("{}\n\nResponse format: return only JSON with message (a user-facing string), choices (2-4 short answers when asking a question, otherwise an empty array), and proposal (null while clarifying, otherwise an object with name, description, and members). Each member has role (unique lowercase letters/numbers/hyphens, max 40 characters), name, kind (manager/specialist/worker), reports_to (another manager role or empty for the single lead manager), instructions (concrete responsibilities), and worker (an existing exact agent reference when reusing a member, otherwise an empty string). Propose between 1 and 20 members. The interface provides Other and a Create team button. Propose a first draft early; the user reviews it before creation. Do not claim that saving or execution has occurred. Suggest missing skills/tools in the message; do not claim they are installed.", agent.system);

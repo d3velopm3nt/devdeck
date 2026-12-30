@@ -320,6 +320,7 @@ fn raw_url(repo: &str, commit: &str, path: &str) -> String {
 /// Read a repository: what it is licensed as, where it stands, and everything
 /// in it this library could hold.
 pub fn look(input: &str) -> Result<Source, String> {
+    let _native = crate::plugin_lifecycle::enter("devdeck.community")?;
     let repo = repo_name(input).ok_or("that is not a GitHub repository address.")?;
     let c = client()?;
     let meta = get_json(&c, &format!("https://api.github.com/repos/{repo}"))?;
@@ -448,6 +449,7 @@ pub fn look(input: &str) -> Result<Source, String> {
     std::thread::scope(|scope| {
         for _ in 0..HANDS.min(read_headers.max(1)) {
             scope.spawn(|| loop {
+                if !crate::plugin_lifecycle::enabled("devdeck.community") { return; }
                 let i = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 if i >= read_headers {
                     return;
@@ -549,6 +551,7 @@ pub fn install_cands(
     licence: &str,
     picks: &[Candidate],
 ) -> Result<Added, String> {
+    let native = crate::plugin_lifecycle::enter("devdeck.community")?;
     let _guard = WRITE.lock().map_err(|e| e.to_string())?;
     let c = client()?;
     let mut ix = read_index()?;
@@ -563,6 +566,7 @@ pub fn install_cands(
     std::thread::scope(|scope| {
         for _ in 0..HANDS.min(picks.len().max(1)) {
             scope.spawn(|| loop {
+                if native.cancelled() { return; }
                 let i = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 if i >= picks.len() {
                     return;
@@ -579,6 +583,7 @@ pub fn install_cands(
     });
 
     for (i, cand) in picks.iter().enumerate() {
+        if native.cancelled() { return Err("Community plugin stopped; remaining files were not installed".into()); }
         if let Some(existing) = ix
             .items
             .iter()
@@ -661,14 +666,20 @@ pub fn library_read(id: String, kind: String) -> Result<String, String> {
 /// window sits on "Reading…" for ever. The same trap the mail sync documents.
 #[tauri::command]
 pub async fn library_look(repo: String) -> Result<Source, String> {
-    tauri::async_runtime::spawn_blocking(move || look(&repo))
+    tauri::async_runtime::spawn_blocking(move || {
+        let _native = crate::plugin_lifecycle::enter("devdeck.community")?;
+        look(&repo)
+    })
         .await
         .map_err(|e| format!("the read did not finish: {e}"))?
 }
 
 #[tauri::command]
 pub async fn library_install(source: Source, ids: Vec<String>) -> Result<Added, String> {
-    tauri::async_runtime::spawn_blocking(move || install(&source, &ids))
+    tauri::async_runtime::spawn_blocking(move || {
+        let _native = crate::plugin_lifecycle::enter("devdeck.community")?;
+        install(&source, &ids)
+    })
         .await
         .map_err(|e| format!("the install did not finish: {e}"))?
 }
@@ -676,7 +687,10 @@ pub async fn library_install(source: Source, ids: Vec<String>) -> Result<Added, 
 /// Take one folder of a repository whole.
 #[tauri::command]
 pub async fn library_install_kit(source: Source, folder: String) -> Result<Added, String> {
-    tauri::async_runtime::spawn_blocking(move || install_kit(&source, &folder))
+    tauri::async_runtime::spawn_blocking(move || {
+        let _native = crate::plugin_lifecycle::enter("devdeck.community")?;
+        install_kit(&source, &folder)
+    })
         .await
         .map_err(|e| format!("the install did not finish: {e}"))?
 }

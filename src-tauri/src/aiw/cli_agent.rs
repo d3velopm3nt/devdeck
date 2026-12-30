@@ -413,6 +413,7 @@ pub fn run_watched(
     on_event: &mut dyn FnMut(RunEvent),
     leash: &Leash,
 ) -> Result<RunOutcome, String> {
+    let native = crate::plugin_lifecycle::enter("devdeck.work")?;
     let name = spec.program_name();
     let program = if name == "claude" {
         crate::cli_setup::resolve_cli(crate::cli_setup_model::CliTool::ClaudeCode)
@@ -459,8 +460,9 @@ pub fn run_watched(
         let watcher = {
             let child = child.clone();
             let stopped = stopped.clone();
+            let native = &native;
             scope.spawn(move || {
-                while !leash.done() {
+                while !leash.done() && !native.cancelled() {
                     if let Ok(mut c) = child.lock() {
                         // Finished on its own: nothing to stop.
                         if matches!(c.try_wait(), Ok(Some(_))) {
@@ -471,7 +473,7 @@ pub fn run_watched(
                 }
                 stopped.store(true, std::sync::atomic::Ordering::SeqCst);
                 if let Ok(mut c) = child.lock() {
-                    let _ = c.kill();
+                    crate::plugin_process::kill_tree(&mut c);
                 }
             })
         };

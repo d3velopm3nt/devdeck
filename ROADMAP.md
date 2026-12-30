@@ -22,6 +22,18 @@ the asker binary and the monitor fixes
 
 ## In development: beta five business flow
 
+Bundled plugins: all 16 main feature views now register with the shell, with
+searchable Settings controls for enablement, health, menu visibility, section
+and order. Sidebars, feature dialogs and UI subscriptions follow enablement;
+saved document tabs and layouts survive disable/re-enable. Native feature work
+now follows the same enablement: listeners and schedules park, owned processes
+stop, and active requests drain with visible stopping status. Core recovery and
+approvals stay available. Settings also installs local external packages with
+isolated pages and background workers, scoped capabilities, updates, rollback
+and uninstall. Native executable packages, marketplace/npm installation and
+Paperclip package compatibility remain future work.
+[Architecture and authoring](docs/PLUGIN-ARCHITECTURE.md).
+
 Core setup, product repository/Project picks, a unified Agents directory and
 GitHub comment checkpoints. [Scope and verification](docs/BETA5-BUSINESS-FLOW.md).
 Windows native build and real-agent acceptance remain release gates.

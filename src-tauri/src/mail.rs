@@ -449,7 +449,10 @@ pub fn mail_account_clear_password(id: i64) -> Result<bool, String> {
 /// behind a greyed-out "Waiting for your browser..." that never came back —
 /// the app could not even repaint the spinner it was showing.
 async fn wait_for_google(hint: String) -> Result<crate::gauth::Tokens, String> {
-    tauri::async_runtime::spawn_blocking(move || crate::gauth::sign_in(&hint))
+    tauri::async_runtime::spawn_blocking(move || {
+        let _native = crate::plugin_lifecycle::enter("devdeck.mail")?;
+        crate::gauth::sign_in(&hint)
+    })
         .await
         .map_err(|e| format!("the sign-in task did not finish: {e}"))?
 }
@@ -474,6 +477,7 @@ pub async fn mail_extract(app: tauri::AppHandle, limit: i64) -> Result<i64, Stri
 }
 
 fn extract_pending(app: &tauri::AppHandle, db: &Db, limit: i64) -> Result<i64, String> {
+    let _native = crate::plugin_lifecycle::enter("devdeck.mail")?;
     let limit = limit.clamp(1, 500);
     let todo: Vec<(i64, String, String)> = {
         let conn = db.conn();
@@ -492,6 +496,7 @@ fn extract_pending(app: &tauri::AppHandle, db: &Db, limit: i64) -> Result<i64, S
 
     let mut done = 0i64;
     for (id, path, mime) in todo {
+        if _native.cancelled() { break; }
         let file = std::path::PathBuf::from(&path);
         // The file can be gone: a Drive folder that is offline, or someone
         // tidying up. That is not the same as unreadable, and saying so is the
@@ -945,6 +950,7 @@ pub async fn mail_sync_label(app: tauri::AppHandle, label_id: i64) -> Result<i64
 }
 
 fn sync_label_now(app: &tauri::AppHandle, db: &Db, label_id: i64) -> Result<i64, String> {
+    let _native = crate::plugin_lifecycle::enter("devdeck.mail")?;
     let (acct, remote) = {
         let conn = db.conn();
         let (account_id, remote): (i64, String) = conn
@@ -967,8 +973,31 @@ fn sync_label_now(app: &tauri::AppHandle, db: &Db, label_id: i64) -> Result<i64,
     };
     let mut session = imap_login(&acct, &password)?;
 
+    let result = sync_custom_folder(db, &mut session, &root, &acct, label_id, &remote, &say);
+    let _ = session.logout();
+    let stored = result?;
+    crate::activity::record(
+        app,
+        "mail",
+        format!("Opened {}", label_name(&remote)),
+        format!("{stored} new message{}", if stored == 1 { "" } else { "s" }),
+        true,
+        Some(acct.id),
+    );
+    Ok(stored)
+}
+
+fn sync_custom_folder(
+    db: &Db,
+    session: &mut ImapSession,
+    root: &std::path::Path,
+    acct: &MailAccount,
+    label_id: i64,
+    remote: &str,
+    say: &impl Fn(String),
+) -> Result<i64, String> {
     let mailbox = session
-        .select(&remote)
+        .select(remote)
         .map_err(|e| format!("could not open {remote}: {e}"))?;
 
     // The label's own name is the mailbox these are filed under, so a message
@@ -987,19 +1016,19 @@ fn sync_label_now(app: &tauri::AppHandle, db: &Db, label_id: i64) -> Result<i64,
     // An empty label asks for "1:0", which is not a range, and the server
     // answers "Could not parse command" -- an error that sounds like a bug in
     // the client rather than a folder with nothing in it.
-    if mailbox.exists == 0 && seen == 0 {
-        let _ = session.logout();
+    if mailbox.exists == 0 {
         let conn = db.conn();
         let _ = conn.execute(
             "UPDATE mail_labels SET synced_at=?1 WHERE id=?2",
             params![now_millis(), label_id],
         );
+        drop(conn);
         say(format!("{remote}: empty."));
         return Ok(0);
     }
 
     let fetches = if seen > 0 {
-        fetch_messages(&mut session, true, &format!("{}:*", seen + 1))
+        fetch_messages(session, true, &format!("{}:*", seen + 1))
     } else {
         let hi = mailbox.exists;
         let lo = hi.saturating_sub(SYNC_LIMIT).max(1);
@@ -1007,7 +1036,7 @@ fn sync_label_now(app: &tauri::AppHandle, db: &Db, label_id: i64) -> Result<i64,
             "{remote}: {hi} on the server, taking the newest {}",
             hi.min(SYNC_LIMIT)
         ));
-        fetch_messages(&mut session, false, &format!("{lo}:{hi}"))
+        fetch_messages(session, false, &format!("{lo}:{hi}"))
     };
     let fetches = fetches.map_err(|e| format!("could not read {remote}: {e}"))?;
 
@@ -1023,12 +1052,10 @@ fn sync_label_now(app: &tauri::AppHandle, db: &Db, label_id: i64) -> Result<i64,
         let uid = f.uid as i64;
 
         let conn = db.conn();
-        if store_message(&conn, &root, &acct, &remote, uid, &parsed, unread, flagged)? {
+        if store_message(&conn, root, acct, remote, uid, &parsed, unread, flagged)? {
             stored += 1;
         }
     }
-    let _ = session.logout();
-
     {
         let conn = db.conn();
         let _ = conn.execute(
@@ -1037,14 +1064,6 @@ fn sync_label_now(app: &tauri::AppHandle, db: &Db, label_id: i64) -> Result<i64,
         );
     }
     say(format!("{remote}: {stored} new."));
-    crate::activity::record(
-        app,
-        "mail",
-        format!("Opened {}", label_name(&remote)),
-        format!("{stored} new message{}", if stored == 1 { "" } else { "s" }),
-        true,
-        Some(acct.id),
-    );
     Ok(stored)
 }
 
@@ -1073,10 +1092,12 @@ pub async fn mail_google_sign_in(
     id: i64,
     address: String,
 ) -> Result<(), String> {
+    let native = crate::plugin_lifecycle::enter("devdeck.mail")?;
     if id <= 0 {
         return Err("Save the account before signing in to it.".into());
     }
     let tokens = wait_for_google(address.clone()).await?;
+    if native.cancelled() { return Err("Mail plugin stopped during sign-in".into()); }
 
     creds::set(&token_target_for(id), &address, &tokens.refresh)?;
     // An account can arrive here holding an old app password. Leaving it would
@@ -1109,7 +1130,9 @@ pub async fn mail_google_sign_in(
 /// every message in duplicate.
 #[tauri::command(async)]
 pub async fn mail_google_connect(db: tauri::State<'_, Db>) -> Result<MailAccount, String> {
+    let native = crate::plugin_lifecycle::enter("devdeck.mail")?;
     let tokens = wait_for_google(String::new()).await?;
+    if native.cancelled() { return Err("Mail plugin stopped during sign-in".into()); }
     let address = tokens.email.trim().to_string();
     if address.is_empty() {
         return Err("Google did not say which account signed in, so there is nothing to                     connect. Add the account by hand and sign in from there."
@@ -1811,6 +1834,7 @@ where
 {
     tauri::async_runtime::spawn_blocking(move || {
         let db = <tauri::AppHandle as tauri::Manager<tauri::Wry>>::state::<Db>(&app);
+        let _native = crate::plugin_lifecycle::enter("devdeck.mail")?;
         f(&app, &db)
     })
     .await
@@ -1864,6 +1888,7 @@ fn emit_sync(app: &tauri::AppHandle, progress: &SyncProgress) {
 /// reported here, around every way the work can return, so no early exit can
 /// leave the interface showing a sync that is not running.
 fn sync_accounts(app: &tauri::AppHandle, db: &Db, id: i64) -> Result<i64, String> {
+    let _native = crate::plugin_lifecycle::enter("devdeck.mail")?;
     let run = RUNS.begin();
     let mut results = Vec::new();
     let out = sync_each(app, db, id, &mut results);
@@ -1903,6 +1928,7 @@ fn sync_each(
     let mut failures: Vec<String> = Vec::new();
     let ids: Vec<i64> = accounts.iter().map(|a| a.id).collect();
     for (index, acct) in accounts.into_iter().enumerate() {
+        if !crate::plugin_lifecycle::enabled("devdeck.mail") { return Err("Mail plugin stopped; remaining accounts were not synced".into()); }
         let mut progress = SyncProgress {
             running: true,
             account_id: acct.id,
@@ -2092,8 +2118,8 @@ fn sync_one(
 
     let mut stored = 0i64;
     let mut folder_errors: Vec<String> = Vec::new();
-    // Only the folders the UI has groups for. A mail client that syncs every
-    // label on a Gmail account spends its life syncing.
+    // Refresh standard folders and custom folders the user has already opened.
+    // Discover other folders without downloading their mail.
     let wanted = ["INBOX", "Sent", "Drafts", "Archive"];
     let folders: Vec<(String, Vec<String>)> = match session.list(Some(""), Some("*")) {
         Ok(boxes) => boxes
@@ -2122,7 +2148,7 @@ fn sync_one(
         let Some(local) = local_mailbox(&remote, &attrs) else {
             // Not one of the four we file into, and not a server special we
             // refuse — so it is a label, or a folder someone made. Remember
-            // that it exists; fetching its mail waits until it is opened.
+            // that it exists. Once opened, refresh it on later account syncs.
             if !attrs.iter().any(|a| {
                 matches!(
                     a.to_ascii_lowercase().as_str(),
@@ -2133,13 +2159,26 @@ fn sync_one(
 oselect" | r"lagged" | r"\important"
                 )
             }) {
-                let conn = db.conn();
-                let _ = conn.execute(
-                    "INSERT INTO mail_labels (account_id, remote, name, seen_at)
-                     VALUES (?1,?2,?3,?4)
-                     ON CONFLICT(account_id, remote) DO UPDATE SET name=excluded.name",
-                    params![acct.id, remote, label_name(&remote), now_millis()],
-                );
+                let opened_id = {
+                    let conn = db.conn();
+                    let _ = conn.execute(
+                        "INSERT INTO mail_labels (account_id, remote, name, seen_at)
+                         VALUES (?1,?2,?3,?4)
+                         ON CONFLICT(account_id, remote) DO UPDATE SET name=excluded.name",
+                        params![acct.id, remote, label_name(&remote), now_millis()],
+                    );
+                    conn.query_row(
+                        "SELECT id FROM mail_labels WHERE account_id=?1 AND remote=?2 AND synced_at>0",
+                        params![acct.id, remote],
+                        |row| row.get::<_, i64>(0),
+                    ).ok()
+                };
+                if let Some(label_id) = opened_id {
+                    match sync_custom_folder(db, &mut session, &root, acct, label_id, &remote, &say) {
+                        Ok(count) => stored += count,
+                        Err(error) => folder_errors.push(error),
+                    }
+                }
             }
             continue;
         };
@@ -2729,6 +2768,7 @@ pub async fn mail_send(app: tauri::AppHandle, req: SendRequest) -> Result<i64, S
 }
 
 fn send_message(app: &tauri::AppHandle, db: &Db, req: SendRequest) -> Result<i64, String> {
+    let _native = crate::plugin_lifecycle::enter("devdeck.mail")?;
     use lettre::message::{header, Attachment, MultiPart, SinglePart};
     use lettre::{Message, Transport};
 

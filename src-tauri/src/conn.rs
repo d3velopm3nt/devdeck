@@ -261,28 +261,11 @@ fn build_command(def: &ConnDef, sql: &str) -> std::process::Command {
 
 /// Run a child to completion, killing it if it outstays `secs`.
 fn run_capped(
-    mut cmd: std::process::Command,
+    cmd: std::process::Command,
     secs: u64,
 ) -> Result<std::process::Output, std::io::Error> {
-    use std::process::Stdio;
-    cmd.stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let mut child = cmd.spawn()?;
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(secs);
-    loop {
-        if child.try_wait()?.is_some() {
-            return child.wait_with_output();
-        }
-        if std::time::Instant::now() > deadline {
-            let _ = child.kill();
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::TimedOut,
-                format!("no answer after {secs}s — the query was cancelled"),
-            ));
-        }
-        std::thread::sleep(std::time::Duration::from_millis(40));
-    }
+    let lease = crate::plugin_lifecycle::enter("devdeck.databases").map_err(std::io::Error::other)?;
+    crate::plugin_process::output(cmd, &lease, Some(std::time::Duration::from_secs(secs)))
 }
 
 /// CSV as these clients actually emit it: quoted fields, doubled quotes for a

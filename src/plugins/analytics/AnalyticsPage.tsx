@@ -1,4 +1,3 @@
-import { FilterTabs } from './ui/DesignSystem'
 // Analytics — what the AI is costing, across every space.
 //
 // The same rows the call log shows one at a time, added up three ways: by
@@ -15,10 +14,10 @@ import { FilterTabs } from './ui/DesignSystem'
 //   * **The money is an estimate and says so.** No invoice is being read;
 //     these are list prices against counted tokens.
 
-import { useCallback, useEffect, useState } from 'react'
-import * as ipc from '../lib/ipc'
-import { Icon } from '../lib/icons'
-import { costOf, money, resolvePricing, shortNumber, totalTokens } from '../lib/usage'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { PluginViewProps, UsageReport, UsageRow } from '../sdk'
+import { FilterTabs, Icon, costOf, money, resolvePricing, shortNumber, totalTokens } from '../ui'
+import { defaultPeriod } from './preferences'
 
 const WINDOWS = [
   { days: 1, label: 'Today' },
@@ -29,7 +28,7 @@ const WINDOWS = [
 
 /// What a group of calls cost, priced per model where we know the model and
 /// at the group's own rate otherwise.
-function rowCost(r: ipc.UsageRow, byModel: boolean): number {
+function rowCost(r: UsageRow, byModel: boolean): number {
   const pricing = resolvePricing(byModel ? r.key : null, r.provider)
   return costOf(
     { input: r.input, output: r.output, cache_read: r.cache_read, cache_write: r.cache_write },
@@ -46,7 +45,7 @@ function Table({
 }: {
   title: string
   blurb: string
-  rows: ipc.UsageRow[]
+  rows: UsageRow[]
   byModel?: boolean
   empty: string
 }) {
@@ -101,26 +100,33 @@ function Table({
   )
 }
 
-export function AnalyticsPage() {
-  const [days, setDays] = useState(30)
-  const [report, setReport] = useState<ipc.UsageReport | null>(null)
+export function AnalyticsPage({ host }: PluginViewProps) {
+  const [days, setDays] = useState(() => defaultPeriod(host))
+  const [report, setReport] = useState<UsageReport | null>(null)
   const [err, setErr] = useState('')
+  const sequence = useRef(0)
 
   const load = useCallback(
-    (d: number) =>
-      ipc
-        .callsUsage(d)
-        .then((r) => {
+    async (d: number) => {
+      const request = ++sequence.current
+      try {
+        const r = await host.usage.read(d)
+        if (request === sequence.current && !host.signal.aborted) {
           setReport(r)
           setErr('')
-        })
+        }
+      } catch (error) {
         // An empty page and a failed read must not look the same.
-        .catch((e) => setErr(String(e))),
-    [],
+        if (request === sequence.current && !host.signal.aborted) setErr(String(error))
+      }
+    },
+    [host],
   )
 
   useEffect(() => {
+    const requests = sequence
     void load(days)
+    return () => { requests.current++ }
   }, [days, load])
 
   const totalCost = (report?.by_model ?? []).reduce((sum, r) => sum + rowCost(r, true), 0)
@@ -138,7 +144,7 @@ export function AnalyticsPage() {
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
 <FilterTabs label="Analytics period" value={String(days)} onChange={v=>setDays(Number(v))} options={WINDOWS.map(w=>({id:String(w.days),label:w.label,icon:'history'}))}/>
-          <button className="btn-ghost text-[11px]" onClick={() => void load(days)}>
+          <button aria-label="Refresh analytics" className="btn-ghost text-[11px]" onClick={() => void load(days)}>
             <Icon name="update" size={12} />
           </button>
         </div>

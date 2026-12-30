@@ -499,6 +499,7 @@ pub fn install(app: &tauri::AppHandle) {
         "folder-workflows",
         &[EventType::AgentCompleted, EventType::AgentFailed],
         move |ev, _| {
+            let Ok(native) = crate::plugin_lifecycle::enter("devdeck.work") else { return };
             let Some(id) = ev
                 .payload
                 .get("run")
@@ -509,6 +510,7 @@ pub fn install(app: &tauri::AppHandle) {
             };
             let h = h.clone();
             std::thread::spawn(move || {
+                let _native = native;
                 let result = (|| {
                     let Some(r) = workers::read_run(&id)? else {
                         return Ok::<(), String>(());

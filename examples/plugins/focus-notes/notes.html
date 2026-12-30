@@ -1,0 +1,23 @@
+<style>
+  :root { color-scheme: light dark; font: 14px system-ui; }
+  body { margin: 24px; }
+  textarea { display: block; box-sizing: border-box; width: 100%; min-height: 240px; margin: 16px 0; font: inherit; padding: 12px; }
+</style>
+<h1>Focus Notes</h1>
+<p id="greeting">A place for your next small step.</p>
+<label for="note">Your note</label>
+<textarea id="note" placeholder="What are you working on?"></textarea>
+<button id="save">Save note</button>
+<p id="status" role="status"></p>
+<script>
+  const note = document.querySelector('#note')
+  const status = document.querySelector('#status')
+  Promise.all([devdeck.preferences.get('note'), devdeck.preferences.get('greeting')]).then(([saved, greeting]) => {
+    note.value = saved || ''
+    if (greeting) document.querySelector('#greeting').textContent = greeting
+  }).catch(error => { status.textContent = String(error) })
+  document.querySelector('#save').onclick = async () => {
+    try { await devdeck.preferences.set('note', note.value); status.textContent = 'Note saved.' }
+    catch (error) { status.textContent = String(error) }
+  }
+</script>

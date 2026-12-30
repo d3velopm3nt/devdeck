@@ -337,6 +337,7 @@ fn start_internal(
     def: &ServiceDef,
     ephemeral: bool,
 ) -> Result<SvcState, String> {
+    let native = crate::plugin_lifecycle::enter("devdeck.operations")?;
     let mgr = app.state::<Arc<ServiceManager>>().inner().clone();
     let id = if ephemeral {
         mgr.next_ephemeral.fetch_sub(1, Ordering::SeqCst)
@@ -381,10 +382,12 @@ fn start_internal(
         ),
     ] {
         if let Some(pipe) = pipe {
+            let native_output = native.fork();
             let app = app.clone();
             let name = def.name.clone();
             let stream = stream.to_string();
             std::thread::spawn(move || {
+                let _native_output = native_output;
                 let reader = BufReader::new(pipe);
                 for line in reader.lines() {
                     match line {
@@ -424,7 +427,11 @@ fn start_internal(
         let def = def.clone();
         let mgr = mgr.clone();
         std::thread::spawn(move || {
+            let _native = native;
             let code = loop {
+                if _native.cancelled() && !stopping.swap(true, Ordering::SeqCst) {
+                    crate::plugin_process::kill_tree(&mut child.lock().unwrap());
+                }
                 {
                     let mut guard = child.lock().unwrap();
                     match guard.try_wait() {
@@ -462,6 +469,7 @@ fn start_internal(
             emit_status(&app, &new_state);
 
             if def.auto_restart
+                && !_native.cancelled()
                 && !was_stopping
                 && status == SvcStatus::Crashed
                 && !new_state.ephemeral
@@ -534,9 +542,10 @@ pub fn stop_all_running(mgr: &ServiceManager) {
         let running = mgr.running.lock().unwrap();
         running
             .values()
-            .map(|rs| {
+            .filter_map(|rs| {
                 rs.stopping.store(true, Ordering::SeqCst);
-                rs.child.lock().unwrap().id()
+                let mut child = rs.child.lock().unwrap();
+                if matches!(child.try_wait(), Ok(Some(_))) { None } else { Some(child.id()) }
             })
             .collect()
     };

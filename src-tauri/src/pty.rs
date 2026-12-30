@@ -32,6 +32,31 @@ pub struct PtyManager {
     next_id: AtomicU64,
 }
 
+struct OwnedPtyChild {
+    child: Box<dyn portable_pty::Child + Send + Sync>,
+    native: crate::plugin_lifecycle::Lease,
+}
+impl Drop for OwnedPtyChild {
+    fn drop(&mut self) {
+        if !matches!(self.child.try_wait(), Ok(Some(_))) {
+            if let Some(pid) = self.child.process_id() { crate::plugin_process::kill_pid(pid); }
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+    }
+}
+
+impl PtyManager {
+    pub fn stop_all(&self) {
+        for session in self.sessions.lock().unwrap().values_mut() {
+            if session.alive.load(Ordering::SeqCst) {
+                if let Some(pid) = session.pid { crate::plugin_process::kill_pid(pid); }
+                let _ = session.killer.kill();
+            }
+        }
+    }
+}
+
 #[derive(Serialize, Clone)]
 pub struct PtyInfo {
     pub id: u64,
@@ -61,6 +86,7 @@ pub fn pty_create(
     cwd: Option<String>,
     title: Option<String>,
 ) -> Result<PtyInfo, String> {
+    let native = crate::plugin_lifecycle::enter("devdeck.spaces")?;
     let pty_system = native_pty_system();
     let pair = pty_system
         .openpty(PtySize {
@@ -76,9 +102,9 @@ pub fn pty_create(
     if !cwd_str.trim().is_empty() && std::path::Path::new(&cwd_str).is_dir() {
         cmd.cwd(&cwd_str);
     }
-    let child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
-    let pid = child.process_id();
-    let killer = child.clone_killer();
+    let mut child = OwnedPtyChild { child: pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?, native: native.fork() };
+    let pid = child.child.process_id();
+    let killer = child.child.clone_killer();
 
     let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
     let writer = pair.master.take_writer().map_err(|e| e.to_string())?;
@@ -92,7 +118,9 @@ pub fn pty_create(
         let app = app.clone();
         let scrollback = scrollback.clone();
         let alive = alive.clone();
+        let native_output = child.native.fork();
         std::thread::spawn(move || {
+            let _native_output = native_output;
             let mut buf = [0u8; 8192];
             // Bytes of a character the last read cut in half.
             let mut carry: Vec<u8> = Vec::new();
@@ -120,6 +148,21 @@ pub fn pty_create(
             let _ = app.emit("pty:exit", PtyExit { id });
         });
     }
+
+    // Keep ownership until the shell actually exits, including a stop that
+    // races creation before its session has entered the manager's map.
+    std::thread::spawn(move || {
+        let mut killed = false;
+        loop {
+            if !killed && child.native.cancelled() {
+                if let Some(pid) = child.child.process_id() { crate::plugin_process::kill_pid(pid); }
+                let _ = child.child.kill();
+                killed = true;
+            }
+            match child.child.try_wait() { Ok(Some(_)) | Err(_) => break, Ok(None) => {} }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+    });
 
     let title = title.unwrap_or_else(|| {
         std::path::Path::new(&shell)
@@ -153,6 +196,7 @@ pub fn pty_create(
         },
     );
 
+    if native.cancelled() { return Err("Spaces plugin stopped during terminal creation".into()); }
     Ok(info)
 }
 

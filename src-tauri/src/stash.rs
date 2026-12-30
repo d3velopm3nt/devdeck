@@ -627,6 +627,7 @@ pub struct Captured {
 /// Store a captured clip. Returns the new row, or None when it was skipped
 /// (duplicate of the newest clip, our own echo, or empty).
 pub fn record(app: &tauri::AppHandle, cap: Captured) -> Option<StashItem> {
+    let _native = crate::plugin_lifecycle::enter("devdeck.stash").ok()?;
     let text = cap.text;
     if text.trim().is_empty() || text.len() > MAX_BYTES {
         return None;
@@ -1679,7 +1680,7 @@ pub struct StashStatus {
 #[tauri::command(async)]
 pub fn stash_status(state: tauri::State<std::sync::Arc<StashState>>) -> StashStatus {
     StashStatus {
-        enabled: state.enabled.load(Ordering::Relaxed),
+        enabled: state.enabled.load(Ordering::Relaxed) && crate::plugin_lifecycle::enabled("devdeck.stash"),
         fts: fts_available(),
         toast: state.toast.load(Ordering::Relaxed),
         auto_paste: state.auto_paste.load(Ordering::Relaxed),
@@ -1766,7 +1767,7 @@ pub fn spawn(app: tauri::AppHandle) {
         return;
     }
     #[cfg(windows)]
-    std::thread::spawn(win::message_loop);
+    crate::plugin_lifecycle::spawn("devdeck.stash", win::message_loop);
 }
 
 #[cfg(windows)]
@@ -1779,7 +1780,7 @@ mod win {
     use windows_sys::Win32::System::DataExchange::{
         AddClipboardFormatListener, CloseClipboard, EmptyClipboard, GetClipboardData,
         GetClipboardOwner, IsClipboardFormatAvailable, OpenClipboard, RegisterClipboardFormatW,
-        SetClipboardData,
+        SetClipboardData, RemoveClipboardFormatListener,
     };
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::System::Memory::{GlobalAlloc, GMEM_MOVEABLE};
@@ -1792,7 +1793,9 @@ mod win {
         SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DefWindowProcW, DispatchMessageW, GetForegroundWindow, GetMessageW,
+        CreateWindowExW, DefWindowProcW, DispatchMessageW, GetForegroundWindow,
+        DestroyWindow, MsgWaitForMultipleObjectsEx, PeekMessageW,
+        UnregisterClassW, MWMO_INPUTAVAILABLE, PM_REMOVE, QS_ALLINPUT, WM_QUIT,
         GetWindowThreadProcessId, IsWindow, RegisterClassW, SetForegroundWindow, ShowWindow,
         TranslateMessage, HWND_MESSAGE, MSG, SW_HIDE, SW_SHOWNOACTIVATE, WM_CLIPBOARDUPDATE,
         WNDCLASSW,
@@ -2049,6 +2052,7 @@ mod win {
         lparam: LPARAM,
     ) -> LRESULT {
         if msg == WM_CLIPBOARDUPDATE {
+            let Ok(_native) = crate::plugin_lifecycle::enter("devdeck.stash") else { return 0 };
             if let Some(app) = APP.get() {
                 if let Some(cap) = read_clipboard() {
                     record(app, cap);
@@ -2062,7 +2066,7 @@ mod win {
     /// Create the message-only window and pump its queue forever. This thread
     /// does nothing else, so doing the (small) capture work inline in the
     /// wndproc keeps clips strictly in order.
-    pub fn message_loop() {
+    pub fn message_loop(lease: &crate::plugin_lifecycle::Lease) {
         unsafe {
             let class = wide("DevDeckStashClipboard");
             let hinstance = GetModuleHandleW(std::ptr::null());
@@ -2070,9 +2074,7 @@ mod win {
             wc.lpfnWndProc = Some(wndproc);
             wc.hInstance = hinstance;
             wc.lpszClassName = class.as_ptr();
-            if RegisterClassW(&wc) == 0 {
-                return;
-            }
+            if RegisterClassW(&wc) == 0 { panic!("Could not register clipboard listener window"); }
             let hwnd = CreateWindowExW(
                 0,
                 class.as_ptr(),
@@ -2088,16 +2090,28 @@ mod win {
                 std::ptr::null::<c_void>(),
             );
             if hwnd.is_null() {
+                UnregisterClassW(class.as_ptr(), hinstance);
                 return;
             }
             if AddClipboardFormatListener(hwnd) == 0 {
+                DestroyWindow(hwnd);
+                UnregisterClassW(class.as_ptr(), hinstance);
                 return;
             }
             let mut msg: MSG = std::mem::zeroed();
-            while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
-                TranslateMessage(&msg);
-                DispatchMessageW(&msg);
+            'pump: while !lease.cancelled() {
+                // Kernel wait, not clipboard polling. The bounded wait permits
+                // cancellation even when no clipboard messages are arriving.
+                MsgWaitForMultipleObjectsEx(0, std::ptr::null(), 250, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+                while PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_REMOVE) != 0 {
+                    if msg.message == WM_QUIT || lease.cancelled() { break 'pump; }
+                    TranslateMessage(&msg);
+                    DispatchMessageW(&msg);
+                }
             }
+            RemoveClipboardFormatListener(hwnd);
+            DestroyWindow(hwnd);
+            UnregisterClassW(class.as_ptr(), hinstance);
         }
     }
 }

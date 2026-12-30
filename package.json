@@ -25,6 +25,7 @@
     "local-first"
   ],
   "scripts": {
+    "test:plugins": "node scripts/test-plugins.mjs",
     "ask": "node scripts/stage-ask.mjs",
     "ask:release": "node scripts/stage-ask.mjs --release",
     "dev": "npm run mobile:voice && npm run ask && vite",

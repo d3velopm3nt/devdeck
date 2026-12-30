@@ -259,10 +259,10 @@ fn on_screen(app: &tauri::AppHandle) -> bool {
 }
 
 pub fn spawn(app: tauri::AppHandle) {
-    std::thread::spawn(move || {
+    crate::plugin_lifecycle::spawn("devdeck.operations", move |lease| {
         let mut sys = System::new();
         loop {
-            std::thread::sleep(std::time::Duration::from_secs(2));
+            if lease.wait_cancelled(std::time::Duration::from_secs(2)) { break; }
 
             // Minimised cost nothing to nobody, and it was reported: this
             // walked every process on the machine every two seconds behind a

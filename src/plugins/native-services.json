@@ -1,0 +1,18 @@
+[
+  { "id": "devdeck.today", "services": [] },
+  { "id": "devdeck.work", "services": ["Manager schedules", "Workflow continuation", "Agent and worker runs"] },
+  { "id": "devdeck.chat", "services": ["Assistant turns", "Companion bridge"] },
+  { "id": "devdeck.spaces", "services": ["Terminal sessions", "Project setup and discovery"] },
+  { "id": "devdeck.inbox", "services": [] },
+  { "id": "devdeck.connectors", "services": ["Connector feed requests"] },
+  { "id": "devdeck.github", "services": ["Repository monitor", "Git operations"] },
+  { "id": "devdeck.calendar", "services": ["Reminders and scheduled commands", "Deadline checks"] },
+  { "id": "devdeck.mail", "services": ["IMAP and SMTP operations", "Mail extraction"] },
+  { "id": "devdeck.agents", "services": ["Team planning"] },
+  { "id": "devdeck.operations", "services": ["Process statistics", "Managed services"] },
+  { "id": "devdeck.databases", "services": ["Database query processes"] },
+  { "id": "devdeck.stash", "services": ["Clipboard listener", "Screenshot watcher and OCR", "Retention maintenance"] },
+  { "id": "devdeck.machine", "services": ["Package manager operations"] },
+  { "id": "devdeck.community", "services": ["MCP servers and tool calls", "Community library imports"] },
+  { "id": "devdeck.analytics", "services": [] }
+]

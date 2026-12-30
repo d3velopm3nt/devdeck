@@ -192,6 +192,7 @@ pub async fn github_device_start() -> Result<DeviceStart, String> {
 }
 
 fn device_start_blocking() -> Result<DeviceStart, String> {
+    let _native = crate::plugin_lifecycle::enter("devdeck.github")?;
     let id = client_id();
     if id.is_empty() {
         return Err(
@@ -284,6 +285,7 @@ pub async fn github_device_poll(device_code: String, interval: u64) -> Result<De
 }
 
 fn device_poll_blocking(device_code: String, interval: u64) -> Result<DevicePoll, String> {
+    let _native = crate::plugin_lifecycle::enter("devdeck.github")?;
     let id = client_id();
     if id.is_empty() {
         return Ok(DevicePoll::Failed {
@@ -517,6 +519,7 @@ pub async fn github_token_paste(token: String) -> Result<TokenPasted, String> {
 }
 
 fn paste_blocking(token: &str) -> Result<TokenPasted, String> {
+    let _native = crate::plugin_lifecycle::enter("devdeck.github")?;
     let token = token.trim();
     if token.is_empty() {
         return Err("Paste a token first.".into());

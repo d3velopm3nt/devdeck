@@ -1461,6 +1461,7 @@ fn emit(app: &tauri::AppHandle, event: &str, body: serde_json::Value) {
 /// wait on it. Everything the caller needs back — that it started, and where
 /// to watch — is in the record this returns immediately.
 pub fn start(app: &tauri::AppHandle, db: &Db, p: Plan) -> Result<Run, String> {
+    let native = crate::plugin_lifecycle::enter("devdeck.work")?;
     if p.worker.handle.starts_with("agent:") { return crate::native_workflow::start(app, db, p); }
     if !p.ready {
         return Err(if p.note.is_empty() {
@@ -1677,6 +1678,7 @@ pub fn start(app: &tauri::AppHandle, db: &Db, p: Plan) -> Result<Run, String> {
     let mut live = run.clone();
     let started = std::time::SystemTime::now();
     std::thread::spawn(move || {
+        let _native = native;
         let _permit = permit;
         let mut last_write = std::time::Instant::now();
         // Questions already put to the room, so a question is asked once
@@ -2162,6 +2164,11 @@ pub fn worker_stop(id: String) -> Result<(), String> {
         l.pull();
     }
     Ok(())
+}
+
+pub fn stop_all() {
+    crate::native_workflow::stop_all();
+    for leash in leashes().lock().unwrap().values() { leash.pull(); }
 }
 
 /// Put a goal's work on the main line, and only then call it done.

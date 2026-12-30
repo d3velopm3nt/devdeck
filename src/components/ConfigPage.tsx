@@ -1,5 +1,6 @@
 import { PageHeader } from './ui/DesignSystem'
 import { NotificationSettings } from './NotificationSettings'
+import { PluginManager } from '../plugins/PluginManager'
 import { CoreSetup } from './setup/CoreSetup'
 // Settings page (opens as a main-window tab): global behavior and
 // detected shells. Editing individual commands / services / profiles
@@ -350,9 +351,10 @@ ${cost.keeps} item${cost.keeps === 1 ? '' : 's'} match. ${detail}`)) {
               Data
             </button>
         <button aria-current={tab === 'github' ? 'page' : undefined} className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[12.5px] transition-colors focus-visible:outline-2 focus-visible:outline-accent ${tab === 'github' ? 'bg-raise text-ink' : 'text-dim hover:bg-hover/50 hover:text-ink'}`} onClick={() => setTab('github')}><BrandIcon brand="github" size={14} />GitHub</button>
+        <button aria-current={tab === 'plugins' ? 'page' : undefined} className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[12.5px] ${tab === 'plugins' ? 'bg-raise text-ink' : 'text-dim hover:bg-hover/50'}`} onClick={() => setTab('plugins')}><Icon name="puzzle" size={14} />Plugins</button>
       </nav>
 
-      {tab === 'notifications' ? <div className="min-w-0 flex-1"><NotificationSettings /></div> : tab === 'github' ? <div className="min-w-0 flex-1 overflow-auto px-7 py-6"><div className="max-w-2xl space-y-6"><PageHeader title={<><BrandIcon brand="github" size={20}/>GitHub</>} description="Manage your account connection for repositories and issues."/><GitHubConnection showRefreshSettings /></div></div> : tab === 'deck' ? (
+      {tab === 'plugins' ? <div className="min-w-0 flex-1"><PluginManager /></div> : tab === 'notifications' ? <div className="min-w-0 flex-1"><NotificationSettings /></div> : tab === 'github' ? <div className="min-w-0 flex-1 overflow-auto px-7 py-6"><div className="max-w-2xl space-y-6"><PageHeader title={<><BrandIcon brand="github" size={20}/>GitHub</>} description="Manage your account connection for repositories and issues."/><GitHubConnection showRefreshSettings /></div></div> : tab === 'deck' ? (
         <div className="min-w-0 flex-1"><DeckSettings /></div>
       ) : tab === 'routines' ? (
         <div className="min-w-0 flex-1">

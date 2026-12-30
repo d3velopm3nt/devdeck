@@ -6,13 +6,14 @@ import { modelWorker, type WorkflowEntry } from '../../lib/workHub'
 
 interface Data { goals: GoalRow[]; legacy: FeatureWork[]; records: ipc.WorkRecord[]; monitor: ipc.IssueMonitorView | null; workflows: WorkflowEntry[]; workers: ipc.Worker[]; teams: ipc.ReusableTeam[]; claims: WorkClaim[]; errors: string[]; loading: boolean }
 const initial: Data = { goals:[], legacy:[], records:[], monitor:null, workflows:[], workers:[], teams:[], claims:[], errors:[], loading:true }
-export function useWorkData(nodes: TreeNode[]) {
+export function useWorkData(nodes: TreeNode[], enabled = true) {
   const [data, setData] = useState<Data>(initial)
   const generation = useRef(0)
   const invalidate = useCallback(() => { generation.current++ }, [])
   const latestNodes = useRef(nodes); latestNodes.current = nodes
   const folderKey = nodes.map(n => `${n.id}:${n.dir}`).join('|')
   const reload = useCallback(async () => {
+    if (!enabled) return
     const current = ++generation.current
     setData(old => ({ ...old, loading:true }))
     const results = await Promise.allSettled([ipc.teamBoard(), aiw.allWork(), ipc.workRecordsList(), ipc.issueMonitorGet(), ipc.workersList(), ipc.reusableTeamsList(), aiw.claims(), aiw.agents()])
@@ -46,8 +47,9 @@ export function useWorkData(nodes: TreeNode[]) {
       claims:results[6].status === 'fulfilled' ? results[6].value : old.claims,
       workflows, errors, loading:false,
     }))
-  }, [])
+  }, [enabled])
   useEffect(() => {
+    if (!enabled) return
     void reload()
     let timer: ReturnType<typeof setTimeout> | undefined
     const stop = aiw.onEvent(event => {
@@ -56,6 +58,6 @@ export function useWorkData(nodes: TreeNode[]) {
       clearTimeout(timer); timer = setTimeout(() => void reload(), 400)
     })
     return () => { invalidate(); clearTimeout(timer); void stop.then(off => off()).catch(() => {}) }
-  }, [folderKey, reload, invalidate])
+  }, [folderKey, reload, invalidate, enabled])
   return { data, reload }
 }

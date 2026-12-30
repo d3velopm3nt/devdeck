@@ -218,8 +218,10 @@ fn install_command(item: &InstallItem) -> String {
 /// fires as each item flips to installing/ok/failed. Returns immediately.
 #[tauri::command(async)]
 pub fn machine_install(app: tauri::AppHandle, items: Vec<InstallItem>) -> Result<(), String> {
+    let native = crate::plugin_lifecycle::enter("devdeck.machine")?;
     std::thread::spawn(move || {
         for item in items {
+            if native.cancelled() { break; }
             let _ = app.emit(
                 "machine:item",
                 ItemEvent {
@@ -278,10 +280,12 @@ pub fn machine_install(app: tauri::AppHandle, items: Vec<InstallItem>) -> Result
                         ),
                     ] {
                         if let Some(pipe) = pipe {
+                            let native_output = native.fork();
                             let app = app.clone();
                             let name = item.id.clone();
                             let stream = stream.to_string();
                             std::thread::spawn(move || {
+                                let _native_output = native_output;
                                 for l in BufReader::new(pipe).lines().map_while(Result::ok) {
                                     if !l.trim().is_empty() {
                                         services::push_log(&app, INSTALL_LOG_ID, &name, &stream, l);
@@ -333,10 +337,12 @@ pub fn machine_install(app: tauri::AppHandle, items: Vec<InstallItem>) -> Result
 /// so the UI re-checks availability.
 #[tauri::command(async)]
 pub fn machine_install_scoop(app: tauri::AppHandle) -> Result<(), String> {
+    let native = crate::plugin_lifecycle::enter("devdeck.machine")?;
     if scoop_present() {
         return Ok(());
     }
     std::thread::spawn(move || {
+        let _native = native;
         let name = "scoop setup";
         services::push_log(
             &app,
@@ -371,9 +377,11 @@ pub fn machine_install_scoop(app: tauri::AppHandle) -> Result<(), String> {
                     ),
                 ] {
                     if let Some(pipe) = pipe {
+                        let native_output = _native.fork();
                         let app = app.clone();
                         let stream = stream.to_string();
                         std::thread::spawn(move || {
+                            let _native_output = native_output;
                             for l in BufReader::new(pipe).lines().map_while(Result::ok) {
                                 if !l.trim().is_empty() {
                                     services::push_log(
@@ -477,6 +485,7 @@ pub async fn machine_show(id: String, source: String) -> Result<String, String> 
 }
 
 fn show_now(id: String, source: String) -> Result<String, String> {
+    let _native = crate::plugin_lifecycle::enter("devdeck.machine")?;
     let mut cmd = match source.as_str() {
         "scoop" => {
             let mut c = Command::new("powershell");
@@ -500,7 +509,7 @@ fn show_now(id: String, source: String) -> Result<String, String> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     no_window(&mut cmd);
-    let out = cmd.output().map_err(|e| e.to_string())?;
+    let out = crate::plugin_process::output(cmd, &_native, None).map_err(|e| e.to_string())?;
     let mut text = String::from_utf8_lossy(&out.stdout).to_string();
     if text.trim().is_empty() {
         text = String::from_utf8_lossy(&out.stderr).to_string();

@@ -1,0 +1,18 @@
+<style>
+  :root { color-scheme: light dark; font: 14px system-ui; }
+  body { margin: 16px; }
+  label { display: block; margin-bottom: 10px; }
+  input { padding: 8px; width: 240px; }
+</style>
+<label for="greeting">Greeting on your notes page</label>
+<input id="greeting" maxlength="200" placeholder="A place for your next small step.">
+<button id="save">Save greeting</button>
+<p id="status" role="status"></p>
+<script>
+  const input = document.querySelector('#greeting')
+  devdeck.preferences.get('greeting').then(value => { input.value = value || '' })
+  document.querySelector('#save').onclick = async () => {
+    try { await devdeck.preferences.set('greeting', input.value); document.querySelector('#status').textContent = 'Greeting saved.' }
+    catch (error) { document.querySelector('#status').textContent = String(error) }
+  }
+</script>

@@ -2,6 +2,7 @@
 // (App.tsx) push backend events in; components subscribe to slices.
 
 import { create } from 'zustand'
+import { isPluginDestination, migratePluginDestination, type PluginDestination } from './plugins/sdk'
 import { useLive } from './liveStore'
 import * as ipc from './lib/ipc'
 import type { GitInfo } from './lib/ipc'
@@ -64,7 +65,7 @@ export type RailView =
   | 'github'
   | 'activity'
   | 'sessions'
-  | 'analytics'
+  | PluginDestination
   | 'calendar'
   /// Email: accounts, threads, contacts. A place you work out of, which is
   /// why it sits with Calendar rather than with the Inbox — the Inbox is
@@ -509,7 +510,6 @@ const RAIL_VIEWS: readonly RailView[] = [
   'activity',
   'sessions',
   'workers',
-  'analytics',
   'calendar',
   // Mail and Community were missing, which is exactly the failure the note
   // above describes: both were written to localStorage, both failed
@@ -536,8 +536,9 @@ const loadTodayArea = (): number | null => {
 }
 
 const loadRailView = (): RailView => {
-  if (CAPTURE_RAIL) return CAPTURE_RAIL as RailView
-  const saved = localStorage.getItem(RAIL_KEY)
+  if (CAPTURE_RAIL) return migratePluginDestination(CAPTURE_RAIL) as RailView
+  const stored = localStorage.getItem(RAIL_KEY)
+  const saved = stored ? migratePluginDestination(stored) : null
   // Bots moved back into Team, and 'bots' is no longer a rail view at all —
   // so this reads the raw string rather than a RailView. Somebody's stored
   // value still means something, and translating it beats failing it, which
@@ -551,7 +552,8 @@ const loadRailView = (): RailView => {
     localStorage.setItem(TODAY_KEY, '1')
     return 'today'
   }
-  return v && RAIL_VIEWS.includes(v) ? v : 'today'
+  // Preserve unavailable plugin destinations so the host can explain what is missing.
+  return v && (RAIL_VIEWS.includes(v) || isPluginDestination(v)) ? v : 'today'
 }
 
 const AW_KEY = 'devdeck.activeWorkspace'
@@ -868,13 +870,7 @@ export const useApp = create<AppState>((set, get) => ({
     void get().refreshActivity()
     void get().refreshFocus()
     void get().refreshBots()
-    void get().refreshConnections()
-    void get().refreshConnQueries()
-    // Mail loads from the local cache, so the inbox is there before any
-    // network round-trip — and still there when there is no network.
-    void get().refreshMailAccounts()
-    void get().refreshMail()
-    void get().refreshMailContacts()
+    // Feature-owned cache hydration is performed by each enabled plugin's shell.
   },
   retryBootstrap: async () => {
     treeRetries = 0
@@ -1368,6 +1364,7 @@ export const useApp = create<AppState>((set, get) => ({
     await ipc.settingSet('app_theme', t)
   },
   setRailView: (v) => {
+    v = migratePluginDestination(v) as RailView
     if (v === 'sessions' || v === 'activity') { get().setTeamTab(v === 'sessions' ? 'runs' : 'history'); return }
     localStorage.setItem(RAIL_KEY, v)
     set({ railView: v })

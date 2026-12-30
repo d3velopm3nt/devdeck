@@ -1,25 +1,19 @@
-import { ConnectorsPage } from './components/connectors/ConnectorsPage'
 import { DeckLogo } from './widget/DeckLogo'
 import { NotificationCenter } from './components/NotificationCenter'
-import { GitHubPage } from './components/GitHubPage'
 import { SetupBanner } from './components/setup/SetupBanner'
 import { useEffect, useRef, useState } from 'react'
-import { Dock, buildDefaultLayout } from './Dock'
+import { listen } from '@tauri-apps/api/event'
 import { BottomBar } from './components/BottomBar'
-import { InboxPage } from './components/InboxPage'
-import { AssistantThread } from './components/thread/AssistantThread'
-import { LegacyWorkRedirect } from './components/team/TeamPage'
-import { TeamPage } from './components/team/TeamPage'
-import { AnalyticsPage } from './components/AnalyticsPage'
-import { CalendarPage } from './components/CalendarPage'
-import { CalendarSidebar } from './components/CalendarSidebar'
+import { LegacyWorkRedirect } from './plugins/legacy/LegacyWorkRedirect'
+import { plugins } from './plugins/runtime'
+import { FeatureGate, PluginSurface, PluginSidebar, PluginPersistentPages, PluginOverlays } from './plugins/PluginSurface'
+import { migratePluginDestination } from './plugins/sdk'
 import { ApprovalBar } from './components/aiw/ApprovalBar'
 import { FocusBar } from './components/FocusBar'
 import { SetupModal } from './components/SetupModal'
 import { VaultSetup } from './components/VaultSetup'
 import { Meet } from './components/Meet'
 import { BusinessSetup } from './components/business/BusinessSetup'
-import { AgentsPage } from './components/agents/AgentsPage'
 import { StartWorker } from './components/workers/StartWorker'
 import { ClearBusinesses } from './components/business/ClearBusinesses'
 import { Sheet } from './components/Sheet'
@@ -29,22 +23,7 @@ import { Rail } from './shell/Rail'
 import { WindowControls } from './shell/WindowControls'
 import { ThemeSwitch } from './shell/ThemeSwitch'
 import { AgentCluster, AccountChip } from './shell/TopBarStatus'
-import { Home } from './components/Home'
-import { Today } from './components/Today'
-import { ExplorerSidebar } from './shell/ExplorerSidebar'
-import { MachineSetup } from './components/MachineSetup'
-import { CommunityView } from './components/CommunityView'
-import { MailSidebar } from './components/MailSidebar'
-import { MailView } from './components/MailView'
-import { MailCompose } from './components/MailCompose'
-import { MailAccountEditor } from './components/MailAccountEditor'
-import { ContactsView } from './components/ContactsView'
-import { StashSidebar } from './components/StashSidebar'
-import { StashView } from './components/StashView'
-import { ConnectionsSidebar } from './components/ConnectionsSidebar'
 import { CAPTURE_CHECK, CAPTURE_ENTRY, CAPTURE_OPEN_FILE, CAPTURE_EVENT, CAPTURE_NODE, CAPTURE_RAIL, CAPTURE_MET, CAPTURE_BUSINESS, CAPTURE_CLEAR, CAPTURE_MAIL_ACCOUNT, CAPTURE_LEARN, CAPTURE_MAIL_PANE, CAPTURE_LIFE_PAGE, CAPTURE_MEET_STEP, CAPTURE_SAY, CAPTURE_START_WORKER, CAPTURE_GO } from './lib/devCapture'
-import { ConnectionsView } from './components/ConnectionsView'
-import { ConnectionEditor } from './components/ConnectionEditor'
 import { ConfigPage } from './components/ConfigPage'
 import { Icon } from './lib/icons'
 import { tauriSelfUpdate } from './lib/updater'
@@ -56,7 +35,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { useLive } from './liveStore'
 import { forgetFileListings } from './lib/fileIndex'
 import { open as openDialog } from '@tauri-apps/plugin-dialog'
-import { openNodeThread, dockApi, openFile, openTerminalPanel, openEditor, openNodeSetup, openSingleton, openLearnRun, openLife, saveLayout, restoreLayout, openRun } from './lib/dock'
+import { buildDefaultLayout, openNodeThread, dockApi, openFile, openTerminalPanel, openEditor, openNodeSetup, openSingleton, openLearnRun, openLife, saveLayout, restoreLayout, openRun } from './lib/dock'
 import { openTerminal, launchProfile } from './lib/runner'
 import { resolveDir } from './lib/tree'
 
@@ -172,6 +151,15 @@ export default function App() {
     void ipc.appReady().catch(() => {})
   }, [])
 
+  useEffect(() => { void plugins.start() }, [])
+  useEffect(() => {
+    const timer = window.setInterval(() => { void plugins.refreshNative() }, 1200)
+    const externalTimer = window.setInterval(() => { void plugins.refreshExternal() }, 5000)
+    let disposed = false, unlisten: (() => void) | undefined
+    void listen('plugins:external-changed', () => { void plugins.refreshExternal() }).then(stop => { if (disposed) stop(); else unlisten = stop }).catch(() => {})
+    return () => { disposed = true; unlisten?.(); window.clearInterval(timer); window.clearInterval(externalTimer) }
+  }, [])
+
   // Screenshot harness: open one file as a document. `nodeId|root|rel`.
   // Waits for the dock, which mounts after the tree loads — opening a panel
   // before it exists is a silent no-op that looks like the feature not working.
@@ -263,7 +251,7 @@ export default function App() {
   // Screenshot harness (temporary): applied at runtime so a hot module
   // update takes effect without a full reload.
   useEffect(() => {
-    if (CAPTURE_RAIL && railView !== CAPTURE_RAIL) app.setRailView(CAPTURE_RAIL as typeof railView)
+    if (CAPTURE_RAIL && railView !== migratePluginDestination(CAPTURE_RAIL)) app.setRailView(migratePluginDestination(CAPTURE_RAIL) as typeof railView)
     if (CAPTURE_MAIL_ACCOUNT && app.mailAccountEditing == null) app.openMailAccountEditor(0)
   })
 
@@ -500,32 +488,6 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scoopInstalling])
 
-  // Background git monitoring: fetch the active workspace's repos on an
-  // interval so the "to pull" counts stay live. Re-arms when the toggle, the
-  // interval, or the active workspace changes.
-  useEffect(() => {
-    if (!app.gitMonitorEnabled) return
-    const tick = () => void useApp.getState().fetchGitStatus()
-    tick()
-    const id = setInterval(tick, Math.max(1, app.gitMonitorIntervalMin) * 60_000)
-    return () => clearInterval(id)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [app.gitMonitorEnabled, app.gitMonitorIntervalMin, app.activeWorkspaceId])
-
-  // Stash stamps every captured clip with the project you were in when you
-  // copied it — that context is the whole point of the vault. Only the main
-  // window pushes it; the widget runs a separate store instance and would
-  // otherwise fight this one over the same backend slot.
-  const stashProject = app.selectedProject()
-  const stashWorkspace = app.activeWorkspace()
-  useEffect(() => {
-    void ipc.stashSetContext(
-      stashProject?.id ?? null,
-      stashProject?.name ?? '',
-      stashWorkspace?.name ?? '',
-    )
-  }, [stashProject?.id, stashProject?.name, stashWorkspace?.name])
-
   useEffect(() => {
     void app.bootstrap()
     const subs = [
@@ -593,14 +555,8 @@ export default function App() {
         // exist now, and a cached listing would keep saying it does not.
         forgetFileListings()
       }),
-      // A clip was captured, or the capture toast edited one — the Stash view
-      // refreshes if it's on screen.
-      ipc.onStashItem(() => useApp.getState().ingestStashItem()),
-      ipc.onStashChanged(() => useApp.getState().ingestStashItem()),
-      ipc.onStashShot(() => useApp.getState().ingestStashItem()),
       // One stream: services, queries, pulls, clips and screenshots all land here.
       ipc.onActivity((a) => useApp.getState().pushActivity(a)),
-      ipc.onMailSync((p) => useApp.getState().ingestMailSync(p)),
     ]
     return () => {
       for (const s of subs) void s.then((un) => un())
@@ -1069,52 +1025,12 @@ export default function App() {
       {/* Shell: rail → contextual sidebar → view surface */}
       <div className="flex min-h-0 flex-1">
         <Rail />
-        {railView === 'projects' && (
-          <ExplorerSidebar />
-        )}
-        {railView === 'mail' && (
-          <aside className="w-[250px] shrink-0 overflow-hidden border-r border-line">
-            <MailSidebar />
-          </aside>
-        )}
-        {railView === 'stash' && (
-          <aside className="w-[230px] shrink-0 overflow-hidden border-r border-line">
-            <StashSidebar />
-          </aside>
-        )}
-        {railView === 'connections' && (
-          <aside className="w-[250px] shrink-0 overflow-hidden border-r border-line">
-            <ConnectionsSidebar />
-          </aside>
-        )}
-        {railView === 'calendar' && (
-          <aside className="w-[236px] shrink-0 overflow-hidden border-r border-line">
-            <CalendarSidebar />
-          </aside>
-        )}
+        <PluginSidebar destination={railView} />
         <main className="min-w-0 flex-1">
-          {railView === 'today' && <Today />}
-          {railView === 'github' && <GitHubPage />}
-          {railView === 'home' && <Home />}
-          {/* The Dock stays mounted (terminals live in it) — just hidden when
-              another rail view is showing. */}
-          <div className={railView === 'projects' ? 'h-full' : 'hidden'}>
-            <Dock />
-          </div>
-          {railView === 'mail' && (app.mailPane === 'contacts' ? <ContactsView /> : <MailView />)}
-          {railView === 'stash' && <StashView />}
-          {railView === 'connectors' && <ConnectorsPage />}
-          {railView === 'connections' && <ConnectionsView />}
-          {railView === 'community' && <CommunityView />}
-          {railView === 'machine' && <MachineSetup />}
-          {railView === 'inbox' && <InboxPage />}
-          {railView === 'chat' && <AssistantThread />}
-          {railView === 'activity' && <LegacyWorkRedirect view="activity" />}
-          {railView === 'sessions' && <LegacyWorkRedirect view="sessions" />}
-          {railView === 'team' && <TeamPage />}
-          {railView === 'workers' && <AgentsPage />}
-          {railView === 'analytics' && <AnalyticsPage />}
-          {railView === 'calendar' && <CalendarPage />}
+          <PluginPersistentPages destination={railView} />
+          {railView === 'activity' || railView === 'sessions'
+            ? <FeatureGate pluginId="devdeck.work"><LegacyWorkRedirect view={railView} /></FeatureGate>
+            : railView !== 'settings' && <PluginSurface destination={railView} />}
           {railView === 'settings' && <ConfigPage />}
         </main>
       </div>
@@ -1146,9 +1062,7 @@ export default function App() {
 
       {/* Slide-over editor sheets */}
       <Sheet />
-      <ConnectionEditor />
-      <MailAccountEditor />
-      <MailCompose />
+      <PluginOverlays />
 
       {/* Project Setup: prepare-to-run prompt */}
       {app.setupPrompt && (

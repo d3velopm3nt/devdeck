@@ -47,6 +47,7 @@ fn send(
     timeout: Duration,
     token: Option<&str>,
 ) -> Result<Value, String> {
+    let _native = crate::plugin_lifecycle::enter("devdeck.github")?;
     if endpoint.starts_with('/')
         || endpoint.contains("://")
         || endpoint.chars().any(|c| c.is_control())

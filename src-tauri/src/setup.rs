@@ -404,7 +404,8 @@ pub fn suggest_install(line: String) -> Option<RequiredTool> {
     tool(&bin)
 }
 
-fn stream(app: &tauri::AppHandle, name: &str, mut cmd: Command) -> bool {
+fn stream(app: &tauri::AppHandle, name: &str, mut cmd: Command, cancellable: bool) -> bool {
+    let Ok(native) = crate::plugin_lifecycle::enter("devdeck.spaces") else { return false };
     cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -412,6 +413,13 @@ fn stream(app: &tauri::AppHandle, name: &str, mut cmd: Command) -> bool {
         cmd.env("PATH", p);
     }
     no_window(&mut cmd);
+    if cancellable {
+        let log = app.clone();
+        let label = name.to_string();
+        return crate::plugin_process::stream(cmd, &native, move |stream, line| {
+            if !line.trim().is_empty() { services::push_log(&log, SETUP_LOG_ID, &label, stream, line.into()); }
+        }).is_ok_and(|output| output.status.success());
+    }
     match cmd.spawn() {
         Ok(mut child) => {
             let err = child.stderr.take().map(|e| {
@@ -472,6 +480,7 @@ pub(crate) fn clone_now(
     url: String,
     parent: String,
 ) -> Result<String, String> {
+    let _native = crate::plugin_lifecycle::enter("devdeck.spaces")?;
     let url = url.trim().to_string();
     if url.is_empty() {
         return Err("Enter a repository URL.".into());
@@ -522,7 +531,7 @@ pub(crate) fn clone_now(
     let mut cmd = Command::new("git");
     crate::github::configure_git_auth(&mut cmd, &url);
     cmd.args(["clone", "--progress", "--", &url, &target_str]);
-    if !stream(&app, "git clone", cmd) {
+    if !stream(&app, "git clone", cmd, true) {
         return Err("git clone failed — see the Logs.".into());
     }
     services::push_log(
@@ -545,10 +554,12 @@ pub fn run_project_setup(
     steps: Vec<String>,
     cwd: String,
 ) -> Result<(), String> {
+    let native = crate::plugin_lifecycle::enter("devdeck.spaces")?;
     std::thread::spawn(move || {
         let mut ok = true;
 
         for t in &tools {
+            if native.cancelled() { ok = false; break; }
             services::push_log(
                 &app,
                 SETUP_LOG_ID,
@@ -575,7 +586,7 @@ pub fn run_project_setup(
             {
                 cmd.args(["-c", &line]);
             }
-            if !stream(&app, &t.pkg_id, cmd) {
+            if !stream(&app, &t.pkg_id, cmd, false) {
                 ok = false;
             }
         }
@@ -593,6 +604,7 @@ pub fn run_project_setup(
         );
 
         for step in &steps {
+            if native.cancelled() { ok = false; break; }
             services::push_log(
                 &app,
                 SETUP_LOG_ID,
@@ -614,7 +626,7 @@ pub fn run_project_setup(
             if !cwd.trim().is_empty() && Path::new(&cwd).is_dir() {
                 cmd.current_dir(&cwd);
             }
-            if !stream(&app, "project setup", cmd) {
+            if !stream(&app, "project setup", cmd, true) {
                 ok = false;
             }
         }

@@ -189,6 +189,7 @@ pub fn connectors_feed_access(
 
 #[tauri::command(async)]
 pub fn connectors_test_feed(db: tauri::State<Db>, id: i64) -> Result<(), String> {
+    let _native = crate::plugin_lifecycle::enter("devdeck.connectors")?;
     let before = model::get(&db.conn(), id)?;
     if matches!(before.state.as_str(), "paused" | "disconnected") {
         return Err("Reconnect before testing".into());

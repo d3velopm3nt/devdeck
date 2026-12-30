@@ -52,6 +52,7 @@ pub fn companion_start(
     state: tauri::State<Companion>,
     address: String,
 ) -> Result<PairingView, String> {
+    let native = crate::plugin_lifecycle::enter("devdeck.chat")?;
     let ip: Ipv4Addr = address
         .parse()
         .map_err(|_| "Choose a private IPv4 address from this PC")?;
@@ -89,9 +90,10 @@ pub fn companion_start(
         }
     });
     std::thread::spawn(move || {
-        while !bridge.stop.load(Ordering::Relaxed) {
+        while !bridge.stop.load(Ordering::Relaxed) && !native.cancelled() {
             match server.accept() {
                 Ok((stream, _)) => {
+                    let Ok(client) = crate::plugin_lifecycle::enter("devdeck.chat") else { break };
                     if bridge.clients.fetch_add(1, Ordering::Relaxed) >= 16 {
                         bridge.clients.fetch_sub(1, Ordering::Relaxed);
                         continue;
@@ -99,6 +101,7 @@ pub fn companion_start(
                     let b = bridge.clone();
                     let a = app.clone();
                     std::thread::spawn(move || {
+                        let _native = client;
                         let _ = serve(stream, &a, &b);
                         b.clients.fetch_sub(1, Ordering::Relaxed);
                     });
@@ -118,6 +121,12 @@ pub fn companion_start(
 pub fn companion_stop(state: tauri::State<Companion>) {
     if let Some(b) = state.0.lock().unwrap_or_else(|p| p.into_inner()).take() {
         b.stop.store(true, Ordering::Relaxed);
+    }
+}
+
+pub fn stop_native(app: &tauri::AppHandle) {
+    if let Some(bridge) = app.state::<Companion>().0.lock().unwrap_or_else(|p| p.into_inner()).take() {
+        bridge.stop.store(true, Ordering::Relaxed);
     }
 }
 
@@ -523,11 +532,12 @@ fn route(
         drop(queue);
         b.event(json!({"kind":"queue"}));
         if start_worker {
+            let native = crate::plugin_lifecycle::enter("devdeck.chat")?;
             let app = app.clone();
             let b = b.clone();
             let workspace = ws.inner().clone();
             std::thread::spawn(move || loop {
-                if b.stop.load(Ordering::Relaxed) {
+                if b.stop.load(Ordering::Relaxed) || native.cancelled() {
                     break;
                 }
                 let message = b

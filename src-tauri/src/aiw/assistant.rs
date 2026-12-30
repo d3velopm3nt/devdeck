@@ -1073,6 +1073,10 @@ impl Assistant {
         if text.trim().is_empty() {
             return Err("nothing to send".into());
         }
+        let owner = if persona.manager_handle.is_some() { "devdeck.work" }
+            else if persona.agent_id == "team-planner" { "devdeck.agents" } else { "devdeck.chat" };
+        let native = crate::plugin_lifecycle::enter(owner)?;
+        let _owner = crate::plugin_lifecycle::owner_scope(owner);
         let mut conv = convs.load(conversation_id)?;
         let mut agent = ws
             .agent(&persona.runs_as)
@@ -1218,6 +1222,7 @@ impl Assistant {
         let mut turn = 0u32;
 
         while turn < MAX_TURNS {
+            if native.cancelled() { return Err("Plugin stopped; assistant turn cancelled".into()); }
             let request = AgentRequest {
                 agent_id: me.to_string(),
                 role: agent.role.clone(),

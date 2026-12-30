@@ -523,6 +523,7 @@ fn run_one(
     report: Option<String>,
     bot: Option<crate::bots::Bot>,
 ) -> (bool, String) {
+    let lease = match crate::plugin_lifecycle::enter(owner(s)) { Ok(lease) => lease, Err(error) => return (false, error) };
     let _execution = ActiveSchedule::start(s.id);
     let when = if late { " (late)" } else { "" };
 
@@ -543,7 +544,7 @@ fn run_one(
                 use std::os::windows::process::CommandExt;
                 cmd.creation_flags(0x0800_0000);
             }
-            match cmd.output() {
+            match crate::plugin_process::output(cmd, &lease, None) {
                 Ok(out) if out.status.success() => (true, String::new()),
                 Ok(out) => {
                     let e = String::from_utf8_lossy(&out.stderr);
@@ -751,10 +752,16 @@ const COOLDOWN_MS: i64 = 60_000;
 /// Called from the bus sink, on whatever thread emitted — so the run itself
 /// goes to a thread of its own. A wake can take minutes and takes the database
 /// with it; doing that inline would stop the event bus for the duration.
+fn owner(schedule: &Schedule) -> &'static str {
+    if schedule.kind == "bot" || schedule.kind == "agent" { "devdeck.work" } else { "devdeck.calendar" }
+}
+
 pub fn on_event(app: &tauri::AppHandle, event_type: &str, project_id: Option<&str>) {
     if !TRIGGERS.contains(&event_type) {
         return;
     }
+    let scans = [crate::plugin_lifecycle::enter("devdeck.work").ok(), crate::plugin_lifecycle::enter("devdeck.calendar").ok()];
+    if scans.iter().all(Option::is_none) { return; }
     // Called on a thread of its own (the bus sink in `lib.rs` spawns one),
     // never on the publisher's, because whoever published may be holding the
     // DB lock. That is what lets this *wait* for the lock below: it used to
@@ -766,7 +773,7 @@ pub fn on_event(app: &tauri::AppHandle, event_type: &str, project_id: Option<&st
     let node: Option<i64> = project_id.and_then(|p| p.parse().ok());
     let now = chrono::Local::now().timestamp_millis();
 
-    let due: Vec<(Schedule, Option<String>)> = {
+    let due: Vec<(Schedule, Option<String>, crate::plugin_lifecycle::Lease)> = {
         let conn = db.conn();
         let Ok(all) = all(&conn) else { return };
         let mut out = Vec::new();
@@ -783,6 +790,7 @@ pub fn on_event(app: &tauri::AppHandle, event_type: &str, project_id: Option<&st
             if s.last_run.is_some_and(|r| now - r < COOLDOWN_MS) {
                 continue;
             }
+            let Ok(lease) = crate::plugin_lifecycle::enter(owner(&s)) else { continue };
             // Same cap as the clock: a burst of events must not become a
             // burst of agent sessions. An event that finds no slot is dropped
             // rather than queued — its cooldown is not claimed, so the next
@@ -796,14 +804,15 @@ pub fn on_event(app: &tauri::AppHandle, event_type: &str, project_id: Option<&st
                 params![now, s.id],
             );
             let dir = dir_for(&conn, s.node_id);
-            out.push((s, dir));
+            out.push((s, dir, lease));
         }
         out
     };
 
-    for (s, dir) in due {
+    for (s, dir, lease) in due {
         let h = app.clone();
         std::thread::spawn(move || {
+            let _native = lease;
             let (report, bot) = {
                 let Some(db) = h.try_state::<Db>() else {
                     RUNS.release();
@@ -840,7 +849,8 @@ pub fn on_event(app: &tauri::AppHandle, event_type: &str, project_id: Option<&st
 ///
 /// Decisions are made under the lock and acted on without it — running a
 /// command can take seconds, and recording activity needs the same lock.
-pub fn tick(app: &tauri::AppHandle, startup: bool) {
+pub fn tick(app: &tauri::AppHandle, startup: bool, plugin: &str) {
+    let Ok(_scan) = crate::plugin_lifecycle::enter(plugin) else { return };
     enum Do {
         /// The schedule, its working directory, whether it is late, what a bot
         /// found when it looked, and the bot itself. All of it is gathered
@@ -852,6 +862,7 @@ pub fn tick(app: &tauri::AppHandle, startup: bool) {
             bool,
             Option<String>,
             Option<crate::bots::Bot>,
+            crate::plugin_lifecycle::Lease,
         ),
         Missed(Schedule, i64),
         /// Tell them it is coming: the schedule, the moment it starts, and how
@@ -868,7 +879,8 @@ pub fn tick(app: &tauri::AppHandle, startup: bool) {
         let conn = db.conn();
         let Ok(list) = all(&conn) else { return };
         let mut todo = Vec::new();
-        for s in list.into_iter().filter(|s| s.enabled) {
+        for s in list.into_iter().filter(|s| s.enabled && owner(s) == plugin) {
+            let Ok(lease) = crate::plugin_lifecycle::enter(plugin) else { break };
             // Coming up. Checked before "is it due", because a warning is
             // about the *next* occurrence and firing is about the last one —
             // and a thing due in five minutes is both at once.
@@ -913,21 +925,26 @@ pub fn tick(app: &tauri::AppHandle, startup: bool) {
                 } else {
                     (None, None)
                 };
-                todo.push(Do::Run(s, dir, late, report, bot));
+                todo.push(Do::Run(s, dir, late, report, bot, lease));
             }
         }
         todo
     };
 
     for item in todo {
+        if !crate::plugin_lifecycle::enabled(plugin) {
+            if matches!(&item, Do::Run(..)) { RUNS.release(); }
+            continue;
+        }
         match item {
             // Off this thread. A bot wake that starts an agent takes minutes,
             // and while it ran here nothing else on the clock — reminders,
             // deadlines, the next routine — could fire.
-            Do::Run(s, dir, late, report, bot) => {
+            Do::Run(s, dir, late, report, bot, lease) => {
                 let app = app.clone();
                 let ran_at = now.timestamp_millis();
                 std::thread::spawn(move || {
+                    let _native = lease;
                     let (ok, note) = run_one(&app, &s, dir, late, report, bot);
                     RUNS.release();
                     if let Some(db) = app.try_state::<Db>() {

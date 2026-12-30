@@ -1164,6 +1164,7 @@ fn refresh_index_now(
     db: &Db,
     source: Option<String>,
 ) -> Result<Vec<crate::community_index::Feed>, String> {
+    let _native = crate::plugin_lifecycle::enter("devdeck.community")?;
     let wanted: Vec<String> = match source {
         Some(s) => vec![s],
         None => crate::community_index::SOURCES
@@ -1174,6 +1175,7 @@ fn refresh_index_now(
     let conn = db.conn();
     let mut feeds: Vec<_> = wanted
         .iter()
+        .take_while(|_| crate::plugin_lifecycle::enabled("devdeck.community"))
         .map(|s| crate::community_index::describe(crate::community_index::refresh(&conn, s)))
         .collect();
     feeds.push(crate::community_index::describe(

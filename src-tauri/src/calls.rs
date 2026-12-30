@@ -497,6 +497,10 @@ pub struct UsageReport {
 #[tauri::command(async)]
 pub fn calls_usage(db: tauri::State<Db>, days: Option<i64>) -> Result<UsageReport, String> {
     let conn = db.conn();
+    usage_on(&conn, days)
+}
+
+pub(crate) fn usage_on(conn: &rusqlite::Connection, days: Option<i64>) -> Result<UsageReport, String> {
     let days = days.unwrap_or(30).clamp(1, 3650);
     let since = chrono::Local::now().timestamp_millis() - days * 86_400_000;
 

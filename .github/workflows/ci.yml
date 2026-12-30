@@ -27,8 +27,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Check subscription protocol and CLI fixtures
         run: cargo test --manifest-path harness/rust-core/Cargo.toml --locked
+      - name: Check plugin lifecycle, packages and child cancellation
+        run: cargo test --manifest-path harness/plugin-core/Cargo.toml --locked
       - name: Check onboarding with mocked native IPC
         run: |
+          npm run test:plugins
           npx vite --config vite.harness.config.ts --host 127.0.0.1 > /tmp/devdeck-harness.log 2>&1 &
           trap 'kill $!' EXIT
           for attempt in {1..30}; do
@@ -44,6 +47,10 @@ jobs:
           node harness/check-orb.mjs
           node --test scripts/voice-input.test.mjs
           HARNESS_URL=http://127.0.0.1:5199 node harness/check-visibility.mjs
+          HARNESS_URL=http://127.0.0.1:5199 node harness/check-plugins.mjs
+          HARNESS_URL=http://127.0.0.1:5199 node harness/check-feature-plugins.mjs
+          HARNESS_URL=http://127.0.0.1:5199 node harness/check-native-plugins.mjs
+            HARNESS_URL=http://127.0.0.1:5199 node harness/check-external-plugins.mjs
           node --test scripts/session-checkpoint.test.mjs scripts/github-session-checkpoint.test.mjs
 
   build:

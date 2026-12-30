@@ -9,7 +9,6 @@
 //! cached credentials fails fast instead of hanging on a prompt.
 
 use serde::Serialize;
-use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use tauri::Emitter;
@@ -140,6 +139,7 @@ pub async fn git_fetch(dir: String) -> GitInfo {
 }
 
 fn fetch_now(dir: String) -> GitInfo {
+    let Ok(native) = crate::plugin_lifecycle::enter("devdeck.github") else { return read_status(Path::new(&dir)) };
     let d = Path::new(&dir);
     if dir.trim().is_empty() || !d.is_dir() {
         return GitInfo::default();
@@ -157,7 +157,7 @@ fn fetch_now(dir: String) -> GitInfo {
         .stdout(Stdio::null())
         .stderr(Stdio::null());
     no_window(&mut cmd);
-    let _ = cmd.status(); // best-effort — status is still read below either way
+    let _ = crate::plugin_process::output(cmd, &native, None);
     read_status(d)
 }
 
@@ -167,6 +167,7 @@ fn fetch_now(dir: String) -> GitInfo {
 /// rather than doing something surprising.
 #[tauri::command(async)]
 pub fn git_pull(app: tauri::AppHandle, dir: String) -> Result<(), String> {
+    let native = crate::plugin_lifecycle::enter("devdeck.github")?;
     let d = Path::new(&dir);
     if dir.trim().is_empty() || !d.is_dir() {
         return Err("No project directory.".into());
@@ -195,31 +196,11 @@ pub fn git_pull(app: tauri::AppHandle, dir: String) -> Result<(), String> {
             .stderr(Stdio::piped());
         no_window(&mut cmd);
 
-        let ok = match cmd.spawn() {
-            Ok(mut child) => {
-                let err = child.stderr.take().map(|e| {
-                    let app = app.clone();
-                    std::thread::spawn(move || {
-                        for line in BufReader::new(e).lines().map_while(Result::ok) {
-                            if !line.trim().is_empty() {
-                                services::push_log(&app, GIT_LOG_ID, "git pull", "stderr", line);
-                            }
-                        }
-                    })
-                });
-                if let Some(out) = child.stdout.take() {
-                    for line in BufReader::new(out).lines().map_while(Result::ok) {
-                        if !line.trim().is_empty() {
-                            services::push_log(&app, GIT_LOG_ID, "git pull", "stdout", line);
-                        }
-                    }
-                }
-                let ok = child.wait().map(|s| s.success()).unwrap_or(false);
-                if let Some(t) = err {
-                    let _ = t.join();
-                }
-                ok
-            }
+        let log = app.clone();
+        let ok = match crate::plugin_process::stream(cmd, &native, move |stream, line| {
+            if !line.trim().is_empty() { services::push_log(&log, GIT_LOG_ID, "git pull", stream, line.into()); }
+        }) {
+            Ok(out) => out.status.success(),
             Err(e) => {
                 services::push_log(
                     &app,
@@ -411,6 +392,7 @@ pub fn git_changes(dir: String) -> Result<Vec<GitChange>, String> {
 /// Run one git command to completion, streaming both streams to the Logs bus.
 /// Returns whether it succeeded.
 fn run_logged(app: &tauri::AppHandle, dir: &Path, name: &str, args: &[&str]) -> bool {
+    let Ok(native) = crate::plugin_lifecycle::enter("devdeck.github") else { return false };
     services::push_log(
         app,
         GIT_LOG_ID,
@@ -428,8 +410,12 @@ fn run_logged(app: &tauri::AppHandle, dir: &Path, name: &str, args: &[&str]) -> 
         .stderr(Stdio::piped());
     no_window(&mut cmd);
 
-    let mut child = match cmd.spawn() {
-        Ok(c) => c,
+    let log = app.clone();
+    let label = name.to_string();
+    match crate::plugin_process::stream(cmd, &native, move |stream, line| {
+        if !line.trim().is_empty() { services::push_log(&log, GIT_LOG_ID, &label, stream, line.into()); }
+    }) {
+        Ok(out) => out.status.success(),
         Err(e) => {
             services::push_log(
                 app,
@@ -438,32 +424,9 @@ fn run_logged(app: &tauri::AppHandle, dir: &Path, name: &str, args: &[&str]) -> 
                 "stderr",
                 format!("failed to launch: {e}"),
             );
-            return false;
-        }
-    };
-    let err = child.stderr.take().map(|e| {
-        let app = app.clone();
-        let name = name.to_string();
-        std::thread::spawn(move || {
-            for line in BufReader::new(e).lines().map_while(Result::ok) {
-                if !line.trim().is_empty() {
-                    services::push_log(&app, GIT_LOG_ID, &name, "stderr", line);
-                }
-            }
-        })
-    });
-    if let Some(out) = child.stdout.take() {
-        for line in BufReader::new(out).lines().map_while(Result::ok) {
-            if !line.trim().is_empty() {
-                services::push_log(app, GIT_LOG_ID, name, "stdout", line);
-            }
+            false
         }
     }
-    let ok = child.wait().map(|s| s.success()).unwrap_or(false);
-    if let Some(t) = err {
-        let _ = t.join();
-    }
-    ok
 }
 
 /// Stage the given paths and commit them, optionally pushing afterwards.
@@ -484,6 +447,7 @@ pub fn git_commit(
     paths: Vec<String>,
     push: bool,
 ) -> Result<(), String> {
+    let native = crate::plugin_lifecycle::enter("devdeck.github")?;
     let d = Path::new(&dir);
     if dir.trim().is_empty() || !d.is_dir() {
         return Err("No project directory.".into());
@@ -504,6 +468,7 @@ pub fn git_commit(
 
     let dir_owned = dir.clone();
     std::thread::spawn(move || {
+        let _native = native;
         let d = Path::new(&dir_owned);
         let mut args: Vec<&str> = vec!["add", "--"];
         args.extend(paths.iter().map(String::as_str));
@@ -562,6 +527,7 @@ pub fn git_commit(
 /// committed and forgot to push" is its own moment.
 #[tauri::command(async)]
 pub fn git_push(app: tauri::AppHandle, dir: String) -> Result<(), String> {
+    let native = crate::plugin_lifecycle::enter("devdeck.github")?;
     let d = Path::new(&dir);
     if dir.trim().is_empty() || !d.is_dir() {
         return Err("No project directory.".into());
@@ -574,6 +540,7 @@ pub fn git_push(app: tauri::AppHandle, dir: String) -> Result<(), String> {
     }
     let dir_owned = dir.clone();
     std::thread::spawn(move || {
+        let _native = native;
         let d = Path::new(&dir_owned);
         // `--set-upstream origin HEAD` when there is no upstream yet, so the
         // first push of a new branch works instead of printing git's advice.

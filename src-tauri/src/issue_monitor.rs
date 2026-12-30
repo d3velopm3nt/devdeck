@@ -169,6 +169,7 @@ mod linked_work_tests {
     }
 }
 fn poll(app: &tauri::AppHandle, db: &Db, force: bool) -> Result<(), String> {
+    let lease = crate::plugin_lifecycle::enter("devdeck.github")?;
     let Ok(_guard) = POLL.try_lock() else {
         return Err("Issue refresh already running.".into());
     };
@@ -178,6 +179,7 @@ fn poll(app: &tauri::AppHandle, db: &Db, force: bool) -> Result<(), String> {
         return Ok(());
     }
     for mut s in snapshot.sources {
+        if lease.cancelled() { return Err("Repository monitoring stopped by plugin".into()); }
         if crate::visibility::root(db)? != root { return Err("Vault changed during refresh".into()); }
         let saved_path = cache_path(db, &s.repository)?;
         if !force && !config(db)?.1.enabled {
@@ -199,6 +201,7 @@ fn poll(app: &tauri::AppHandle, db: &Db, force: bool) -> Result<(), String> {
                 s.error = e;
             } // Keep last successfully read issues.
         }
+        if lease.cancelled() { return Err("Repository monitoring stopped by plugin".into()); }
         let activity_due = chrono::DateTime::parse_from_rfc3339(&s.activity.last_attempt)
             .map(|at| chrono::Utc::now().timestamp() - at.timestamp() >= 300).unwrap_or(true);
         if force || activity_due { crate::repository_monitor::refresh(&s.repository, &mut s.activity); }
@@ -207,7 +210,7 @@ fn poll(app: &tauri::AppHandle, db: &Db, force: bool) -> Result<(), String> {
             &saved_path,
             &serde_json::to_string_pretty(&s).map_err(|e| e.to_string())?,
         )?;
-        if config(db)?.1.briefings && (force || config(db)?.1.enabled) && crate::repository_monitor::should_assess(&s, false) {
+        if !lease.cancelled() && config(db)?.1.briefings && (force || config(db)?.1.enabled) && crate::repository_monitor::should_assess(&s, false) {
             s.briefing.attempted = crate::repository_monitor::fingerprint(&s);
             s.briefing.attempted_at = chrono::Utc::now().to_rfc3339();
             s.briefing.error = "Briefing in progress; if interrupted, refresh with Retry briefing.".into();
@@ -302,6 +305,7 @@ pub async fn repository_briefing_read(app: tauri::AppHandle, repository: String,
     }).await.map_err(|e| format!("Repository briefing stopped: {e}"))?
 }
 fn repository_briefing_read_blocking(app: tauri::AppHandle, db: tauri::State<Db>, repository: String, retry: bool, expected: String) -> Result<View, String> {
+    let _native = crate::plugin_lifecycle::enter("devdeck.github")?;
     let _guard = POLL.try_lock().map_err(|_| "Repository refresh running; try again shortly")?;
     if !crate::visibility::connected_products(&db)?.iter().any(|p| p.repository == repository) { return Err("Repository is no longer connected".into()); }
     let path = cache_path(&db, &repository)?;
@@ -334,11 +338,13 @@ pub async fn issue_monitor_refresh(app: tauri::AppHandle) -> Result<View, String
 }
 pub fn install(app: &tauri::AppHandle) {
     let app = app.clone();
-    std::thread::spawn(move || loop {
-        let db = app.state::<Db>();
-        // An unconfigured vault is normal at first launch. UI reads expose errors.
-        let _ = poll(&app, &db, false);
-        std::thread::sleep(Duration::from_secs(5));
+    crate::plugin_lifecycle::spawn("devdeck.github", move |lease| {
+        loop {
+            if lease.cancelled() { break; }
+            let db = app.state::<Db>();
+            let _ = poll(&app, &db, false);
+            if lease.wait_cancelled(Duration::from_secs(5)) { break; }
+        }
     });
 }
 

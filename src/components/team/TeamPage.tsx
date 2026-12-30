@@ -1,4 +1,3 @@
-import {useLayoutEffect} from 'react'
 import type { GoalRow } from '../../lib/aiw'
 import { useApp } from '../../store'
 import { BotsPage } from '../BotsPage'
@@ -12,9 +11,4 @@ export function TeamPage() {
   return tab === 'bots' ? <BotsPage compact/> : <WorkPage/>
 }
 
-/** Compatibility for callers that still restore an old rail identifier directly. */
-export function LegacyWorkRedirect({view}:{view:'sessions'|'activity'}) {
-  const navigate=useApp(s=>s.setRailView)
-  useLayoutEffect(()=>navigate(view),[navigate,view])
-  return null
-}
+export { LegacyWorkRedirect } from '../../plugins/legacy/LegacyWorkRedirect'

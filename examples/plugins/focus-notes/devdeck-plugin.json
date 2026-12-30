@@ -1,0 +1,19 @@
+{
+  "id": "example.focus-notes",
+  "name": "Focus Notes",
+  "description": "A small external plugin with saved notes, a settings page and a background command.",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "runtime": "external",
+  "capabilities": [],
+  "pages": [
+    { "id": "example.focus-notes/notes", "title": "Focus Notes", "entry": "notes.html", "group": "tools", "order": 100 }
+  ],
+  "settings": [
+    { "id": "example.focus-notes/settings", "title": "Focus Notes preferences", "entry": "settings.html" }
+  ],
+  "commands": [
+    { "id": "example.focus-notes/open", "title": "Open Focus Notes" }
+  ],
+  "background": "background.js"
+}

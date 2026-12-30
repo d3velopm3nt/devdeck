@@ -1080,7 +1080,10 @@ pub async fn business_read_site(
     browser: bool,
 ) -> Result<BusinessView, String> {
     let ws = (*ws).clone();
-    tauri::async_runtime::spawn_blocking(move || read_site_blocking(&app, &ws, node_id, browser))
+    tauri::async_runtime::spawn_blocking(move || {
+        let _native = crate::plugin_lifecycle::enter("devdeck.spaces")?;
+        read_site_blocking(&app, &ws, node_id, browser)
+    })
         .await
         .map_err(|e| format!("the read did not finish: {e}"))?
 }

@@ -19,8 +19,9 @@ import { openBot, openRun } from './lib/dock'
 import { ServiceDetailPage } from './components/ServiceDetailPage'
 import { TerminalView } from './components/TerminalView'
 import { TerminalTab } from './components/TerminalTab'
-import { useEffect, useState } from 'react'
-import { setDockApi } from './lib/dock'
+import { useEffect, useRef, useState } from 'react'
+import { buildDefaultLayout, setDockApi } from './lib/dock'
+import { FeatureGate } from './plugins/PluginSurface'
 import * as ipc from './lib/ipc'
 import { useApp } from './store'
 import { openTerminal } from './lib/runner'
@@ -121,18 +122,18 @@ import { FileViewer } from './components/FileViewer'
 const components = {
   'node-setup': (props: IDockviewPanelProps<{ id: number }>) => <NodeSetupPage {...props} />,
   'node-config': (props: IDockviewPanelProps<{ id: number }>) => <NodeConfigPage {...props} />,
-  'node-thread': (props: IDockviewPanelProps<{ id: number }>) => <NodePage {...props} />,
-  'assistant-thread': () => <AssistantThread />,
+  'node-thread': (props: IDockviewPanelProps<{ id: number }>) => <FeatureGate pluginId="devdeck.work"><NodePage {...props} /></FeatureGate>,
+  'assistant-thread': () => <FeatureGate pluginId="devdeck.chat"><AssistantThread /></FeatureGate>,
   // The learn run is a document, not a sheet: it has steps, it survives a
   // reload mid-decision, and you want it beside the mail it is reading.
-  'mail-learn': () => <LearnRunPage />,
+  'mail-learn': () => <FeatureGate pluginId="devdeck.mail"><LearnRunPage /></FeatureGate>,
   // Your life: the people, from the personal store. A document, so it can
   // sit beside Home while you fill both in.
-  life: () => <LifePage />,
+  life: () => <FeatureGate pluginId="devdeck.today"><LifePage /></FeatureGate>,
   'space-detail': (props: IDockviewPanelProps<{ id: number }>) => <SpaceDetailPage {...props} />,
-  'bot-detail': (props: IDockviewPanelProps<{ id: number; ask?: boolean; handle?: string }>) => <BotPage {...props} />,
+  'bot-detail': (props: IDockviewPanelProps<{ id: number; ask?: boolean; handle?: string }>) => <FeatureGate pluginId="devdeck.work"><BotPage {...props} /></FeatureGate>,
   // A run is watched, then decided on. Both happen in the same document.
-  'run-detail': (props: IDockviewPanelProps<{ id: string }>) => <RunPanel {...props} />,
+  'run-detail': (props: IDockviewPanelProps<{ id: string }>) => <FeatureGate pluginId="devdeck.work"><RunPanel {...props} /></FeatureGate>,
   'service-detail': (props: IDockviewPanelProps<{ id: number }>) => <ServiceDetailPage {...props} />,
   file: (
     props: IDockviewPanelProps<{
@@ -150,10 +151,10 @@ const components = {
   ),
   // A project's AI views are documents like any other. Nothing swaps the
   // surface out any more; everything opens as a tab you can split and drag.
-  'aiw-assistant': AssistantPanel,
-  'aiw-context': ContextPanel,
-  'aiw-git': GitPanel,
-  'aiw-features': FeaturesPanel,
+  'aiw-assistant': (props: IDockviewPanelProps) => <FeatureGate pluginId="devdeck.chat"><AssistantPanel {...props} /></FeatureGate>,
+  'aiw-context': (props: IDockviewPanelProps) => <FeatureGate pluginId="devdeck.work"><ContextPanel {...props} /></FeatureGate>,
+  'aiw-git': (props: IDockviewPanelProps) => <FeatureGate pluginId="devdeck.github"><GitPanel {...props} /></FeatureGate>,
+  'aiw-features': (props: IDockviewPanelProps) => <FeatureGate pluginId="devdeck.work"><FeaturesPanel {...props} /></FeatureGate>,
 }
 
 // Custom tab headers. Only terminals use one (to confirm ending the
@@ -162,12 +163,13 @@ const tabComponents = {
   terminalTab: TerminalTab,
 }
 
-export function buildDefaultLayout(api: DockviewReadyEvent['api']) {
-  api.clear()
-  api.addPanel({ id: 'welcome', component: 'welcome', title: 'Welcome' })
-}
-
 export function Dock() {
+  const mounted = useRef(true)
+  const cleanup = useRef<(() => void) | null>(null)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false; cleanup.current?.(); setDockApi(null) }
+  }, [])
   const onReady = async (event: DockviewReadyEvent) => {
     setDockApi(event.api)
 
@@ -177,6 +179,7 @@ export function Dock() {
     let restored = false
     try {
       const layouts = await ipc.layoutsList()
+      if (!mounted.current) return
       const auto = layouts.find((l) => l.name === AUTOSAVE)
       if (auto) {
         event.api.fromJSON(JSON.parse(auto.data))
@@ -185,6 +188,7 @@ export function Dock() {
     } catch {
       restored = false
     }
+    if (!mounted.current) return
     if (!restored) buildDefaultLayout(event.api)
 
     // Dev-only: open one bot page straight away, so a screenshot can be taken
@@ -194,12 +198,13 @@ export function Dock() {
 
     // Autosave layout (debounced) so the workspace reopens as you left it.
     let timer: ReturnType<typeof setTimeout> | undefined
-    event.api.onDidLayoutChange(() => {
+    const subscription = event.api.onDidLayoutChange(() => {
       clearTimeout(timer)
       timer = setTimeout(() => {
         void ipc.layoutSave(AUTOSAVE, JSON.stringify(event.api.toJSON()))
       }, 800)
     })
+    cleanup.current = () => { clearTimeout(timer); subscription.dispose() }
   }
 
   return (

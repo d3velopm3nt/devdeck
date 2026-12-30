@@ -231,6 +231,7 @@ struct Work {
 /// would always be the one doing the changing.
 pub struct LiveSession {
     pub session_id: String,
+    native: crate::plugin_lifecycle::Lease,
     cmd: StartAgentCommand,
     agent: super::state::AgentDef,
     scope: EventScope,
@@ -260,6 +261,7 @@ impl AgentRuntime {
     /// `hand_over`, `delegate.start`, a thread wake, a bot's clock — is
     /// untouched by the difference.
     pub fn drive(ws: &Arc<Workspace>, live: LiveSession) -> Result<SessionOutcome, String> {
+        let _owner = crate::plugin_lifecycle::owner_scope("devdeck.work");
         if super::cli_agent::is_cli_runner(&live.agent.provider) {
             Self::drive_delegated(ws, live)
         } else {
@@ -271,6 +273,7 @@ impl AgentRuntime {
     /// An in-flight provider request finishes before cancellation is observed;
     /// no subsequent tool action is performed.
     pub fn drive_cancellable(ws: &Arc<Workspace>, live: LiveSession, stop: Arc<std::sync::atomic::AtomicBool>) -> Result<SessionOutcome, String> {
+        let _owner = crate::plugin_lifecycle::owner_scope("devdeck.work");
         Self::drive_inner(ws, live, Some(stop))
     }
 
@@ -285,6 +288,7 @@ impl AgentRuntime {
     }
 
     fn begin_inner(ws: &Arc<Workspace>, cmd: &StartAgentCommand) -> Result<LiveSession, String> {
+        let native = crate::plugin_lifecycle::enter("devdeck.work")?;
         let Some(project) = ws.project(&cmd.project_id) else {
             return Err(format!("unknown project '{}'", cmd.project_id));
         };
@@ -467,6 +471,7 @@ impl AgentRuntime {
 
         Ok(LiveSession {
             session_id,
+            native,
             cmd: cmd.clone(),
             agent,
             scope,
@@ -483,6 +488,7 @@ impl AgentRuntime {
     fn drive_inner(ws: &Arc<Workspace>, live: LiveSession, stop: Option<Arc<std::sync::atomic::AtomicBool>>) -> Result<SessionOutcome, String> {
         let LiveSession {
             session_id,
+            native,
             cmd,
             agent,
             scope,
@@ -514,7 +520,7 @@ impl AgentRuntime {
         } else {
             REAL_TURNS
         };
-        let stopped = || stop.as_ref().is_some_and(|s| s.load(std::sync::atomic::Ordering::Relaxed));
+        let stopped = || native.cancelled() || stop.as_ref().is_some_and(|s| s.load(std::sync::atomic::Ordering::Relaxed));
         for turn in 0..budget {
             if stopped() { failed = Some("Run stopped or timed out.".into()); break; }
             turns = turn + 1;
@@ -956,6 +962,7 @@ impl AgentRuntime {
     fn drive_delegated(ws: &Arc<Workspace>, live: LiveSession) -> Result<SessionOutcome, String> {
         let LiveSession {
             session_id,
+            native: _native,
             cmd,
             agent,
             scope,

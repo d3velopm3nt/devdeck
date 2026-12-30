@@ -56,6 +56,18 @@ provider, which refuses to answer where it cannot answer honestly.
 
 ## Getting work done
 
+**Plugins:** All 16 main feature views are bundled plugins. Open **Settings →
+Plugins** to find a feature, enable or disable it, and arrange its menu
+entries in Main, Shared or Tools. Disabling also stops its native listeners,
+automations and owned processes. Active requests that need to finish safely show
+**Stopping** until they drain. Choices persist across restarts; hiding a menu
+entry keeps the plugin running. Settings and approval handling remain core.
+See the [plugin architecture and
+authoring guide](docs/PLUGIN-ARCHITECTURE.md). Install local external packages from
+the same Settings page, then enable and arrange them without rebuilding. See the
+[external plugin guide](docs/EXTERNAL-PLUGINS.md) and the runnable
+[Focus Notes example](examples/plugins/focus-notes/devdeck-plugin.json).
+
 - **Goals** — a goal is a page, not a chat: the standing instruction at the top
   is the sentence a manager actually reads when it wakes, so editing it is how
   you steer. Under it sit the features it owns, their work items, and every

@@ -9,8 +9,13 @@ import { useAiw } from './aiwStore'
 
 let api: DockviewApi | null = null
 
-export function setDockApi(a: DockviewApi) {
+export function setDockApi(a: DockviewApi | null) {
   api = a
+}
+
+export function buildDefaultLayout(a: DockviewApi) {
+  a.clear()
+  a.addPanel({ id: 'welcome', component: 'welcome', title: 'Welcome' })
 }
 
 export function dockApi(): DockviewApi | null {

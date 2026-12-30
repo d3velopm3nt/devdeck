@@ -310,6 +310,7 @@ CREATE TABLE IF NOT EXISTS deadline_pings (
 const LEAD_HOURS: i64 = 48;
 
 pub fn check_deadlines(app: &tauri::AppHandle) {
+    let Ok(_native) = crate::plugin_lifecycle::enter("devdeck.calendar") else { return };
     use tauri::Manager;
     let Some(db) = app.try_state::<Db>() else {
         return;

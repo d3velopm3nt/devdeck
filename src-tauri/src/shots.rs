@@ -356,13 +356,13 @@ pub fn ocr(_app: &tauri::AppHandle, _path: &Path) -> Option<String> {
 /// thread is asleep in the kernel until Windows says the directory changed,
 /// the same principle as the clipboard listener.
 #[cfg(windows)]
-fn wait_for_change(dir: &Path) -> bool {
+fn wait_for_change(dir: &Path, lease: &crate::plugin_lifecycle::Lease) -> bool {
     use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE, WAIT_OBJECT_0};
     use windows_sys::Win32::Storage::FileSystem::{
         FindCloseChangeNotification, FindFirstChangeNotificationW, FindNextChangeNotification,
         FILE_NOTIFY_CHANGE_FILE_NAME, FILE_NOTIFY_CHANGE_LAST_WRITE,
     };
-    use windows_sys::Win32::System::Threading::{WaitForSingleObject, INFINITE};
+    use windows_sys::Win32::System::Threading::WaitForSingleObject;
 
     let wide: Vec<u16> = dir
         .as_os_str()
@@ -378,7 +378,12 @@ fn wait_for_change(dir: &Path) -> bool {
         if handle == INVALID_HANDLE_VALUE || handle.is_null() {
             return false;
         }
-        let signalled = WaitForSingleObject(handle, INFINITE) == WAIT_OBJECT_0;
+        let mut signalled = false;
+        while !lease.cancelled() {
+            let result = WaitForSingleObject(handle, 250);
+            if result == WAIT_OBJECT_0 { signalled = true; break; }
+            if result == u32::MAX { break; }
+        }
         FindNextChangeNotification(handle);
         FindCloseChangeNotification(handle);
         let _ = CloseHandle;
@@ -410,6 +415,7 @@ use tauri::{Emitter, Manager};
 /// Stash one screenshot file. Returns false when it was already known, which
 /// is the common case on a rescan.
 fn record_shot(app: &tauri::AppHandle, path: &Path) -> bool {
+    let Ok(_native) = crate::plugin_lifecycle::enter("devdeck.stash") else { return false };
     let Some(db) = app.try_state::<Db>() else {
         return false;
     };
@@ -551,6 +557,7 @@ fn import_existing(app: &tauri::AppHandle, dir: &Path) {
     let total = files.len();
     let mut added = 0usize;
     for path in files {
+        if !crate::plugin_lifecycle::enabled("devdeck.stash") { break; }
         if record_shot(app, &path) {
             added += 1;
         }
@@ -568,11 +575,11 @@ fn import_existing(app: &tauri::AppHandle, dir: &Path) {
 
 /// Watch the Windows screenshots folder for new images.
 pub fn spawn(app: tauri::AppHandle) {
-    std::thread::spawn(move || {
+    crate::plugin_lifecycle::spawn("devdeck.stash", move |lease| {
         let Some(dir) = screenshots_dir() else { return };
         if !dir.is_dir() {
             // Windows creates it on the first Win+PrtScn. Nothing to watch yet
-            // -- picked up next launch rather than us creating a folder.
+            // -- retried by the plugin supervisor rather than creating a folder.
             return;
         }
         // Everything already in the folder belongs in the vault, newest
@@ -582,17 +589,19 @@ pub fn spawn(app: tauri::AppHandle) {
         import_existing(&app, &dir);
 
         loop {
+            if lease.cancelled() { break; }
             #[cfg(windows)]
-            if !wait_for_change(&dir) {
-                std::thread::sleep(std::time::Duration::from_secs(5));
+            if !wait_for_change(&dir, lease) {
+                if lease.wait_cancelled(std::time::Duration::from_secs(5)) { break; }
                 continue;
             }
             #[cfg(not(windows))]
-            std::thread::sleep(std::time::Duration::from_secs(5));
+            if lease.wait_cancelled(std::time::Duration::from_secs(5)) { break; }
 
             // record_shot skips anything already stored, so a plain re-list
             // is enough -- and self-correcting if a change was missed.
             for path in list_images(&dir) {
+                if lease.cancelled() { break; }
                 record_shot(&app, &path);
             }
         }

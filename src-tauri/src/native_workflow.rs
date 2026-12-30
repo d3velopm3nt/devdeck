@@ -31,6 +31,10 @@ pub fn stop(id: &str) {
     }
 }
 
+pub fn stop_all() {
+    for stop in stops().lock().unwrap_or_else(|p| p.into_inner()).values() { stop.store(true, Ordering::Relaxed); }
+}
+
 pub fn definition(handle: &str) -> Result<Doc<AgentMeta>, String> {
     let id = handle
         .strip_prefix("agent:")
@@ -98,6 +102,7 @@ pub fn plan(
 }
 
 pub fn start(app: &tauri::AppHandle, db: &Db, p: Plan) -> Result<Run, String> {
+    let native = crate::plugin_lifecycle::enter("devdeck.work")?;
     if !p.ready {
         return Err("The native agent target is unavailable".into());
     }
@@ -209,14 +214,16 @@ pub fn start(app: &tauri::AppHandle, db: &Db, p: Plan) -> Result<Run, String> {
     let app = app.clone();
     let initial = run.clone();
     std::thread::spawn(move || {
+        let _native = native;
         let _permit = permit;
         let began = Instant::now();
         let finished = Arc::new(AtomicBool::new(false));
         let watch_done = finished.clone();
         let watch_ws = ws.clone();
         let mut progress = initial.clone();
+        let progress_native = _native.fork();
         let ticker = std::thread::spawn(move || {
-            while !watch_done.load(Ordering::Relaxed) {
+            while !watch_done.load(Ordering::Relaxed) && !progress_native.cancelled() {
                 if let Some(session) = watch_ws.session(&progress.runtime_session) {
                     progress.steps = session
                         .transcript

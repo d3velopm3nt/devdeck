@@ -151,6 +151,7 @@ pub fn command_output_with_input(
     timeout: Duration,
     input: Option<Vec<u8>>,
 ) -> Result<Vec<u8>, String> {
+    let native = crate::plugin_lifecycle::enter("devdeck.github")?;
     let started = Instant::now();
     let mut child = command
         .spawn()
@@ -158,7 +159,9 @@ pub fn command_output_with_input(
     let input_result = if let Some(input) = input {
         let mut stdin = child.stdin.take().ok_or("GitHub CLI input unavailable")?;
         let (tx, rx) = mpsc::channel();
+        let owned = native.fork();
         std::thread::spawn(move || {
+            let _owned = owned;
             use std::io::Write;
             let result = stdin
                 .write_all(&input)
@@ -176,7 +179,9 @@ pub fn command_output_with_input(
         .take()
         .ok_or("GitHub CLI output unavailable.")?;
     let (tx, rx) = mpsc::channel();
+    let owned = native.fork();
     std::thread::spawn(move || {
+        let _owned = owned;
         let mut bytes = Vec::new();
         let result = stdout
             .read_to_end(&mut bytes)
@@ -185,6 +190,11 @@ pub fn command_output_with_input(
         let _ = tx.send(result);
     });
     loop {
+        if native.cancelled() {
+            crate::plugin_process::kill_tree(&mut child);
+            let _ = child.wait();
+            return Err("GitHub plugin stopped; request cancelled".into());
+        }
         match child.try_wait() {
             Ok(Some(status)) => {
                 if !status.success() {
@@ -202,13 +212,13 @@ pub fn command_output_with_input(
             }
             Ok(None) => {}
             Err(_) => {
-                let _ = child.kill();
+                crate::plugin_process::kill_tree(&mut child);
                 let _ = child.wait();
                 return Err("GitHub CLI status could not be read.".into());
             }
         }
         if started.elapsed() >= timeout {
-            let _ = child.kill();
+            crate::plugin_process::kill_tree(&mut child);
             let _ = child.wait();
             return Err("GitHub CLI request timed out. Check the connection and retry.".into());
         }

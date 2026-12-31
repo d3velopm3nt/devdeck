@@ -105,6 +105,8 @@ mod team;
 mod team_library_model;
 mod team_package;
 mod work_records;
+mod sales;
+mod business_sessions;
 mod work_conversations;
 mod github_completion;
 mod threads;
@@ -1429,6 +1431,10 @@ pub fn run() {
             team_package::team_package_save_template,
             team_package::team_package_templates,
             work_records::work_records_list,
+            sales::sales_get,
+            sales::sales_save,
+            sales::sales_prepare,
+            business_sessions::business_observed_sessions,
             work_records::work_record_save,
             work_records::work_record_complete,
             work_records::work_record_sync,

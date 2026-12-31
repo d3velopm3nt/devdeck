@@ -37,11 +37,11 @@ try {
   await page.waitForFunction(() => window.__plugins.getSnapshot().plugins.every(p => p.status === 'ready'))
   const features = await page.evaluate(() => window.__featureCatalogue)
   assert.equal(features.length, 15)
-  assert.equal(await page.getByRole('region', { name: / plugin$/ }).count(), 16)
+  assert.equal(await page.getByRole('region', { name: / plugin$/ }).count(), 17)
   await page.getByRole('searchbox', { name: 'Find plugins' }).fill('Mail')
   assert.equal(await page.getByRole('region', { name: / plugin$/ }).count(), 1)
   await page.getByRole('searchbox', { name: 'Find plugins' }).fill('')
-  pass('all 16 bundled plugins appear in searchable Settings')
+  pass('all 17 bundled plugins appear in searchable Settings')
 
   // Exercise each real component, its legacy links and disable/re-enable from Settings.
   for (const feature of features) {
@@ -64,14 +64,14 @@ try {
 
   await openSettings()
   await page.getByRole('searchbox', { name: 'Find plugins' }).fill('devdeck.work')
-  await page.getByRole('combobox', { name: 'Menu section for Work' }).selectOption('shared')
-  await page.getByRole('spinbutton', { name: 'Menu order for Work' }).fill('-5')
-  await page.getByRole('button', { name: 'Save order for Work' }).click()
+  await page.getByRole('combobox', { name: 'Menu section for Work', exact: true }).selectOption('shared')
+  await page.getByRole('spinbutton', { name: 'Menu order for Work', exact: true }).fill('-5')
+  await page.getByRole('button', { name: 'Save order for Work', exact: true }).click()
   await page.waitForFunction(() => window.__plugins.getSnapshot().navigation.find(p => p.route === 'team')?.order === -5)
   await page.reload(); await openSettings()
-  assert.equal(await page.getByRole('combobox', { name: 'Menu section for Work' }).inputValue(), 'shared')
-  await page.getByRole('combobox', { name: 'Menu section for Work' }).selectOption('primary')
-  await page.getByRole('button', { name: 'Reset menu for Work' }).click()
+  assert.equal(await page.getByRole('combobox', { name: 'Menu section for Work', exact: true }).inputValue(), 'shared')
+  await page.getByRole('combobox', { name: 'Menu section for Work', exact: true }).selectOption('primary')
+  await page.getByRole('button', { name: 'Reset menu for Work', exact: true }).click()
   pass('former fixed Main entries can move between Main, Shared and Tools and retain overrides across reloads')
 
   // An open document cannot bypass its feature's disable state.
@@ -90,7 +90,7 @@ try {
   pass('saved document views respect feature disablement without removing their tabs')
 
   await page.evaluate(() => window.__plugins.setEnabled('devdeck.spaces', false))
-  await page.getByText('Spaces is disabled.', { exact: true }).waitFor()
+  await page.getByText('Workspace is disabled.', { exact: true }).waitFor()
   await page.waitForFunction(() => window.__dockApi() === null)
   await page.evaluate(() => window.__plugins.setEnabled('devdeck.spaces', true))
   await page.getByRole('heading', { name: 'Chat', exact: true }).waitFor()

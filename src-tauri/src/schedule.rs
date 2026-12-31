@@ -530,6 +530,10 @@ fn run_one(
     let (ok, note) = match s.kind.as_str() {
         // A reminder does nothing but tell you. That is the whole point.
         "reminder" => (true, String::new()),
+        "sales_research" => match crate::sales::scheduled(app, s.id, s.node_id, &s.payload) {
+            Ok(note) => (true, note),
+            Err(error) => (false, error),
+        },
         "command" => {
             let mut cmd = Command::new("powershell");
             cmd.args(["-NoProfile", "-NonInteractive", "-Command", &s.payload])
@@ -714,7 +718,7 @@ fn run_one(
         if ok {
             match s.kind.as_str() {
                 "reminder" => "Reminder".to_string(),
-                "bot" => note.clone(),
+                "bot" | "sales_research" => note.clone(),
                 _ => s.payload.clone(),
             }
         } else {
@@ -753,7 +757,7 @@ const COOLDOWN_MS: i64 = 60_000;
 /// goes to a thread of its own. A wake can take minutes and takes the database
 /// with it; doing that inline would stop the event bus for the duration.
 fn owner(schedule: &Schedule) -> &'static str {
-    if schedule.kind == "bot" || schedule.kind == "agent" { "devdeck.work" } else { "devdeck.calendar" }
+    if schedule.kind == "bot" || schedule.kind == "agent" || schedule.kind == "sales_research" { "devdeck.work" } else { "devdeck.calendar" }
 }
 
 pub fn on_event(app: &tauri::AppHandle, event_type: &str, project_id: Option<&str>) {

@@ -34,6 +34,7 @@ const KIND: Record<string, { icon: IconName; label: string; tint: string }> = {
   command: { icon: 'command', label: 'Command', tint: 'text-info' },
   bot: { icon: 'bot', label: 'Heartbeat', tint: 'text-indigo-400' },
   agent: { icon: 'agent', label: 'Agent', tint: 'text-indigo-400' },
+  sales_research: { icon: 'focus', label: 'Sales research', tint: 'text-info' },
 }
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -236,7 +237,7 @@ export function SchedulerPage() {
                         Reads the space, and runs the agent the manager names — if it names one.
                       </span>
                     ) : (
-                      <span>Tells you. Nothing runs.</span>
+                      <span>{s.kind === 'sales_research' ? 'Queues a reviewed research plan in Work; no agent starts automatically.' : 'Tells you. Nothing runs.'}</span>
                     )}
                     {!s.catch_up && <span className="text-faint">· never runs late</span>}
                     {s.last_note && <span className="text-warn">· {s.last_note}</span>}
@@ -355,7 +356,7 @@ export function SchedulerPage() {
                       </>
                     ) : (
                       <>
-                        <button className="btn-ghost text-[11px]" onClick={() => setEditing(s)}>
+                        <button className="btn-ghost text-[11px]" onClick={() => s.kind === 'sales_research' ? useApp.getState().setRailView('plugin:devdeck.business-workspace/sales') : setEditing(s)}>
                           Edit
                         </button>
                         <button

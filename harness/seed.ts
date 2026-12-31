@@ -209,6 +209,7 @@ export const SEED: Record<string, (a?: Record<string, unknown>) => unknown> = {
     })
   },
   tree_list: () => nodes,
+  sales_get: () => ({ revision: 0, profile: { product: '', offer: '', audience: '', regions: '' }, leads: [], research_items: [], session_links: [] }),
   command_list: () => [],
   service_list: () => [],
   profile_list: () => [],

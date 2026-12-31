@@ -156,8 +156,8 @@ export function Rail() {
   const { navigation } = usePlugins()
   const pluginItems = navigation.map(page => ({ view: pageDestination(page), icon: page.icon, label: page.title, group: page.group, order: page.order ?? 100 })).sort((a, b) => a.order - b.order)
   const primary: Item[] = pluginItems.filter(item => item.group === 'primary')
-  const tools: Item[] = pluginItems.filter(item => item.group === 'tools')
-  const shared: Item[] = pluginItems.filter(item => item.group === 'shared')
+  const tools: Item[] = pluginItems.filter(item => item.group === 'tools' || item.group === 'shared')
+
   const inboxVisible = pluginItems.some(item => item.view === 'inbox')
   const { ref, width, max, setWidth } = useRailWidth()
   const [dragging, setDragging] = useState(false)
@@ -226,7 +226,7 @@ export function Rail() {
   useEffect(() => localStorage.setItem(KEY, expanded ? '1' : '0'), [expanded])
   const [toolsOpen, setToolsOpen] = useState(() => localStorage.getItem(TOOLS_OPEN_KEY) === '1')
   useEffect(() => localStorage.setItem(TOOLS_OPEN_KEY, toolsOpen ? '1' : '0'), [toolsOpen])
-  const [lastTool, setLastTool] = useState<RailView>(() => {
+  const [, setLastTool] = useState<RailView>(() => {
     const saved = localStorage.getItem(LAST_TOOL_KEY)
     return saved ? migratePluginDestination(saved) as RailView : 'home'
   })
@@ -282,9 +282,9 @@ export function Rail() {
       <div className="mb-3 w-full shrink-0">
         <SpaceSwitcher spaces={nodes.filter(n => n.parent_id == null)} value={spaceScopeId} expanded={expanded} onChange={setSpaceScope} />
       </div>
-      {primary.map(item => <Fragment key={item.view}>{renderItem(item)}{item.view === 'team' && <TeamsNavigation expanded={expanded} />}</Fragment>)}
+      {primary.map(item => <Fragment key={item.view}>{renderItem(item)}{item.view === 'team' && railView === 'team' && <TeamsNavigation expanded={expanded} />}</Fragment>)}
 
-      {pluginItems.some(item => item.view === 'projects') && expanded && recentNodes.length > 0 && (
+      {railView === 'projects' && pluginItems.some(item => item.view === 'projects') && expanded && recentNodes.length > 0 && (
         <div className="px-2 pb-px pt-1 text-[9px] font-semibold uppercase tracking-[0.07em] text-faint">
           Recent
         </div>
@@ -293,7 +293,7 @@ export function Rail() {
       {/* A recent folder opens its bot's page when it has one — the bot is
           how you talk to a space that is being managed — and its thread when
           it does not, which is where "New bot here" lives. */}
-      {pluginItems.some(item => item.view === 'projects') && recentNodes.map((n) => {
+      {railView === 'projects' && pluginItems.some(item => item.view === 'projects') && recentNodes.map((n) => {
         const bot = bots.find((b) => b.node_id === n.id)
         return (
           <RailButton
@@ -311,10 +311,6 @@ export function Rail() {
         )
       })}
 
-      {shared.length > 0 && <><Rule expanded={expanded} />
-        {expanded && <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-faint">Shared</div>}
-        {shared.map(renderItem)}</>}
-
       <div className="rail-spacer" />
 
       {/* A hairline rather than a gap: the two groups are different kinds of
@@ -328,20 +324,20 @@ export function Rail() {
           than an icon that guesses well. */}
       {tools.length > 0 && <div className="relative">
         <RailButton
-          label="Tools"
+          label="Apps"
           icon="tool"
           active={tools.some((t) => t.view === railView)}
           expanded={expanded}
           onClick={() => {
             if (expanded) setToolsOpen((o) => !o)
-            else navigate(tools.find(t => t.view === lastTool) ?? tools[0])
+            else { setExpanded(true); setToolsOpen(true) }
           }}
         />
         {expanded && (
           <button
             className="absolute right-1 top-1/2 -translate-y-1/2 rounded p-0.5 text-faint hover:bg-hover hover:text-dim"
-            title={toolsOpen ? 'Hide the tools' : 'Show the tools'}
-            aria-label={toolsOpen ? 'Collapse Tools' : 'Expand Tools'}
+            title={toolsOpen ? 'Hide apps' : 'Show apps'}
+            aria-label={toolsOpen ? 'Collapse Apps' : 'Expand Apps'}
             onClick={(e) => {
               e.stopPropagation()
               setToolsOpen((o) => !o)

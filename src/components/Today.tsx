@@ -1,4 +1,4 @@
-import { FilterTabs, PageHeader } from './ui/DesignSystem'
+import { PageHeader } from './ui/DesignSystem'
 import { DashboardActivity, DashboardConnections } from './DashboardActivity'
 import './today-desktop.css'
 import { GitHubBriefing, RepositoryActivityProvider } from './GitHubPage'
@@ -26,7 +26,7 @@ import { GitHubBriefing, RepositoryActivityProvider } from './GitHubPage'
 // workspace tabs moved down: those claimed to be a frame every view sat in,
 // and most views ignored them.
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useApp } from '../store'
 import { useAiw } from '../lib/aiwStore'
 import { aiw, ago } from '../lib/aiw'
@@ -34,6 +34,7 @@ import * as ipc from '../lib/ipc'
 import { Icon } from '../lib/icons'
 import { LifeSpaces } from './agents/LifeSpaces'
 import { TodayBusinesses } from './business/TodayBusinesses'
+import { SalesBriefing } from './business/SalesBriefing'
 import { openLife, openNodeThread, openRun, openSpace } from '../lib/dock'
 
 /// What a worker is asking to do, in one line you can judge.
@@ -96,7 +97,7 @@ function Row({
 export function Today() {
   const app = useApp()
   const a = useAiw()
-  const { nodes, todayArea, setSpaceScope } = app
+  const { nodes, todayArea } = app
   const [items, setItems] = useState<ipc.CalendarItem[] | null>(null)
   const [schedules, setSchedules] = useState<ipc.Schedule[]>([])
   // Worker runs, which this page could not see at all. It said "No bot is
@@ -167,7 +168,7 @@ export function Today() {
 
   // The areas, in tree order. Only workspaces: a chip per client would be a
   // second tree, and the tree is one click away.
-  const areas = useMemo(() => nodes.filter((n) => n.parent_id == null), [nodes])
+
 
   /// Does this belong to the area now selected? Anything without a node
   /// belongs to all of them — an approval from a project you have since moved
@@ -280,18 +281,18 @@ export function Today() {
       <div className="shrink-0 px-7 pb-3 pt-5">
         <PageHeader title="Today" description={new Date().toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'})}/>
 
-        <div className="mt-3 flex flex-wrap items-center gap-1.5">
-<FilterTabs label="Workspace scope" value={todayArea==null?'all':String(todayArea)} onChange={v=>setSpaceScope(v==='all'||Number(v)===todayArea?null:Number(v))} options={[{id:'all',label:'All',icon:'workspace'},...areas.map(n=>({id:String(n.id),label:n.name,icon:'folder' as const}))]}/>
-          <span className="ml-2 text-[10.5px] text-faint">
-            Workspace scope
-          </span>
+        <div className="owner-brief">
+          <button onClick={()=>app.setRailView('inbox')}><span><Icon name="inbox" size={15}/> Decisions</span><strong>{needs}</strong><small>Need your attention</small></button>
+          <button onClick={()=>app.setTeamTab('runs')}><span><Icon name="agent" size={15}/> Active work</span><strong>{workingBots.length + workingRuns.length}</strong><small>DevDeck runs and assistants</small></button>
+          <button onClick={()=>app.setRailView('calendar')}><span><Icon name="schedule" size={15}/> Today</span><strong>{day.length}</strong><small>Calendar items</small></button>
+          <button onClick={()=>app.setRailView('mail')}><span><Icon name="mail" size={15}/> Mail</span><strong>{app.mailCounts?.unread ?? '—'}</strong><small>Unread across connected mail</small></button>
         </div>
       </div>
-
       <div className="today-columns flex min-h-0 flex-1 gap-5 overflow-auto px-7 pb-6">
         <div className="today-main flex min-w-0 flex-1 flex-col gap-5">
+          <SalesBriefing/>
           <section>
-            <GitHubBriefing taskAttention={waiting + approvals.length + blockers.length} working={workingBots.length + workingRuns.length} unreadMail={app.mailCounts?.unread ?? null} />
+            <details className="owner-repository-brief"><summary>Repository briefing</summary><GitHubBriefing taskAttention={waiting + approvals.length + blockers.length} working={workingBots.length + workingRuns.length} unreadMail={app.mailCounts?.unread ?? null} /></details>
             {needs > 0 && <Head title="Needs you" note="agent approvals and questions" />}
             {needs > 0 && (
               <Card>

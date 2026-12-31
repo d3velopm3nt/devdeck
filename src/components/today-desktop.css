@@ -64,3 +64,12 @@
 .today-activity header>div { background: var(--c-page); }
 .today-activity header button[aria-pressed=true] { background: var(--c-raise); color: var(--c-ink); }
 .today-composer { border-radius: var(--ds-card-radius); box-shadow: none; }
+/* Owner-first overview: one compact strip, one global space selector. */
+.owner-brief{margin-top:18px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--c-line);border-radius:7px;background:var(--c-panel);overflow:hidden}
+.owner-brief>button{padding:14px 17px;border-right:1px solid var(--c-line);text-align:left;display:flex;flex-direction:column;gap:6px;min-width:0;color:var(--c-ink)}
+.owner-brief>button:last-child{border:0}.owner-brief>button:hover{background:var(--c-hover)}
+.owner-brief span{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--c-dim)}
+.owner-brief strong{font-size:27px;letter-spacing:-.04em;font-weight:600;font-variant-numeric:tabular-nums}.owner-brief small{color:var(--c-muted);font-size:11px}
+.owner-repository-brief{border:1px solid var(--c-line);background:var(--c-panel);border-radius:7px;margin-bottom:16px}.owner-repository-brief>summary{cursor:pointer;padding:12px 15px;font-size:12px;font-weight:600;color:var(--c-dim)}.owner-repository-brief .dev-briefing{margin:0;border:0}
+@container(max-width:650px){.owner-brief{grid-template-columns:repeat(2,minmax(0,1fr))}.owner-brief>button:nth-child(-n+2){border-bottom:1px solid var(--c-line)}}
+.owner-sales-brief{border:1px solid var(--c-line);background:var(--c-panel);border-radius:7px;padding:0 13px}.owner-sales-brief header{display:flex;gap:8px;align-items:center;padding:12px 0}.owner-sales-brief h2{font-size:13px;font-weight:650;flex:1}.owner-sales-row{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border-top:1px solid var(--c-line);padding:11px 0}.owner-sales-row>span{flex:1;min-width:0;font-weight:500}.owner-sales-row small,.owner-sales-partial{font-size:11px;color:var(--c-muted)}.owner-sales-row:hover{background:var(--c-hover)}.owner-sales-partial{padding:8px 0}

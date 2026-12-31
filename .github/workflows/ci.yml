@@ -49,6 +49,7 @@ jobs:
           HARNESS_URL=http://127.0.0.1:5199 node harness/check-visibility.mjs
           HARNESS_URL=http://127.0.0.1:5199 node harness/check-plugins.mjs
           HARNESS_URL=http://127.0.0.1:5199 node harness/check-feature-plugins.mjs
+          HARNESS_URL=http://127.0.0.1:5199 node harness/check-business-workspace.mjs
           HARNESS_URL=http://127.0.0.1:5199 node harness/check-native-plugins.mjs
             HARNESS_URL=http://127.0.0.1:5199 node harness/check-external-plugins.mjs
           node --test scripts/session-checkpoint.test.mjs scripts/github-session-checkpoint.test.mjs

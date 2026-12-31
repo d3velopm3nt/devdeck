@@ -60,7 +60,7 @@ export function BottomBar({
 
 
   return (
-    <div className="flex shrink-0 flex-col border-t border-line bg-panel">
+    <div className="devdeck-console flex shrink-0 flex-col border-t border-line bg-panel">
       {/* resize handle (hidden when collapsed) */}
       {!collapsed && (
         <div

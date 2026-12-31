@@ -12,7 +12,7 @@ try{
   for(const theme of ['dark','light','claude','vercel','vercel-light','vscode']){
    await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);await page.waitForTimeout(300)
    const sizes=await header.evaluate(e=>({title:getComputedStyle(e.querySelector('h1,h2')).fontSize,gap:getComputedStyle(e).gap,description:getComputedStyle(e.querySelector('.ds-heading-description')).fontSize}))
-   assert.equal(sizes.title,name==='settings'?'18px':name==='connectors'?'28px':'24px');assert.equal(sizes.description,'12px')
+   assert.equal(sizes.title,name==='settings'?'18px':name==='connectors'?'28px':name==='inbox'?'30px':'24px');assert.equal(sizes.description,'12px')
    if(theme==='dark'||theme==='light')await page.screenshot({path:`${dir}/${name}-${theme}.png`})
   }
   if(name==='connectors'){

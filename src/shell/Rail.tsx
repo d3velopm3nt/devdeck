@@ -18,7 +18,7 @@ import { assembleWork, workState } from '../lib/workHub'
 // as an initialled avatar: a flyout would hide which solution you are in, which
 // is the question this rail exists to answer.
 
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { useApp, type RailView } from '../store'
@@ -279,10 +279,11 @@ export function Rail() {
       }`}
     >
       <div className={`app-rail-scroll w-full ${expanded ? 'px-3' : 'items-center'}`}>
-      <div className="mb-3 w-full shrink-0">
+      <div className="rail-context w-full shrink-0">
         <SpaceSwitcher spaces={nodes.filter(n => n.parent_id == null)} value={spaceScopeId} expanded={expanded} onChange={setSpaceScope} />
       </div>
-      {primary.map(item => <Fragment key={item.view}>{renderItem(item)}{item.view === 'team' && <TeamsNavigation expanded={expanded} />}</Fragment>)}
+      {primary.length > 0 && expanded && <div className="rail-section-title">Workspace</div>}
+      {primary.map(item => renderItem(item))}
 
       {pluginItems.some(item => item.view === 'projects') && expanded && recentNodes.length > 0 && (
         <div className="px-2 pb-px pt-1 text-[9px] font-semibold uppercase tracking-[0.07em] text-faint">
@@ -311,11 +312,9 @@ export function Rail() {
         )
       })}
 
-      {shared.length > 0 && <><Rule expanded={expanded} />
-        {expanded && <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-faint">Shared</div>}
+      {shared.length > 0 && <>
+        {expanded ? <div className="rail-section-title">Connected</div> : <Rule expanded={expanded} />}
         {shared.map(renderItem)}</>}
-
-      <div className="rail-spacer" />
 
       {/* A hairline rather than a gap: the two groups are different kinds of
           destination, and with only whitespace between them the bottom rows
@@ -374,6 +373,10 @@ export function Rail() {
           </button>
         ))}
 
+      {primary.some(item => item.view === 'team') && <TeamsNavigation expanded={expanded} />}
+      <div className="rail-spacer" />
+      </div>
+      <div className={`rail-footer ${expanded ? 'px-3' : 'items-center'}`}>
       <RailButton
         label="Settings"
         icon="settings"
@@ -381,7 +384,6 @@ export function Rail() {
         expanded={expanded}
         onClick={() => setRailView('settings')}
       />
-
       </div>
 
       {/* The toggle is chrome, not a destination, so it sits below the

@@ -257,8 +257,8 @@ export function InboxPage() {
   const shown = only === 'unread' ? unreadRows : all
 
   return (
-    <div className="flex h-full flex-col bg-page">
-      <PageHeader className="ds-inbox-header" title="Needs you" description="Across every space. What merely happened is on Home." actions={<>
+    <div className="inbox-redesign flex h-full flex-col bg-page">
+      <PageHeader className="ds-inbox-header" title="Needs you" description="Requests and alerts across your spaces." actions={<>
           {waiting > 0 && (
             <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-warn">
               {waiting} need{waiting === 1 ? 's' : ''} you
@@ -307,14 +307,14 @@ export function InboxPage() {
         </button>
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="inbox-content min-h-0 flex-1 overflow-y-auto">
         <InboxRequests />
         {shown.length === 0 && !loaded ? (
           <div className="flex h-full items-center justify-center text-[12px] text-muted">
             Reading what happened…
           </div>
         ) : shown.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center gap-2 px-8 text-center">
+          <div className="inbox-empty flex flex-col items-center justify-center gap-2 px-8 text-center">
             <Icon name="inbox" size={26} className="text-faint" />
             <div className="text-[12.5px] text-dim">
               {only === 'unread' ? 'No unread activity below' : 'No other items need you'}
@@ -331,7 +331,7 @@ export function InboxPage() {
               ) : (
                 <>
                   An agent waiting on an answer, work that cannot continue, something that ran and
-                  failed. Everything that simply happened is on Home.
+                  failed. General activity is available in Today and Operations.
                 </>
               )}
             </div>

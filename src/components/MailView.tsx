@@ -78,8 +78,8 @@ function ThreadCard({
 }) {
   return (
     <button
-      className={`mb-1.5 block w-full rounded-lg border px-3 py-2.5 text-left ${
-        active ? 'border-accent/50 bg-raise' : 'border-line bg-panel hover:border-line3'
+      className={`mail-thread-row block w-full px-3 py-2.5 text-left ${
+        active ? 'mail-thread-selected' : ''
       }`}
       onClick={onClick}
     >
@@ -471,9 +471,9 @@ export function MailView() {
       : mailAccounts.find((a) => a.id === mailQuery.account_id)
 
   return (
-    <div className="flex h-full">
+    <div className="mail-redesign flex h-full min-w-0">
       {/* ---- thread list ---- */}
-      <section className="flex w-[400px] shrink-0 flex-col border-r border-line bg-page">
+      <section className="mail-thread-list flex shrink-0 flex-col border-r border-line bg-page">
         <MailPaneSwitch />
         <div className="ds-toolbar border-b border-line px-2.5 py-2" data-density="compact" aria-label="Mail search toolbar">
           <div className="flex flex-1 items-center gap-1.5 rounded border border-line2 bg-page px-2 py-1">

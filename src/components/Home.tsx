@@ -246,7 +246,7 @@ export function Home() {
       {/* header */}
       <div className="flex items-center gap-2 border-b border-line bg-panel px-3 py-2">
         <span className="text-[13px] font-semibold text-ink">
-          <span className="text-accent">❯_</span> Dashboard
+          <span className="text-accent">❯_</span> Operations
         </span>
         <span className="text-faint">·</span>
         <span className="text-[11px] text-muted">

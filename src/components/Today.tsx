@@ -276,8 +276,8 @@ export function Today() {
   const nobodyWorking = workingBots.length === 0 && workingRuns.length === 0
 
   return (
-    <RepositoryActivityProvider><div className="today-desktop flex h-full min-h-0 min-w-0 flex-col bg-page">
-      <div className="shrink-0 px-7 pb-3 pt-5">
+    <RepositoryActivityProvider><div className="today-redesign today-desktop flex h-full min-h-0 min-w-0 flex-col bg-page">
+      <div className="today-overview-heading shrink-0">
         <PageHeader title="Today" description={new Date().toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'})}/>
 
         <div className="mt-3 flex flex-wrap items-center gap-1.5">
@@ -288,10 +288,10 @@ export function Today() {
         </div>
       </div>
 
+      <div className="today-composer-wrap"><button className="today-composer" onClick={()=>app.setRailView('chat')}><Icon name="ai" size={18}/><span>Ask Dev, or tell me what to work on…</span><Icon name="chevron-right" size={17}/></button></div>
       <div className="today-columns flex min-h-0 flex-1 gap-5 overflow-auto px-7 pb-6">
         <div className="today-main flex min-w-0 flex-1 flex-col gap-5">
-          <section>
-            <GitHubBriefing taskAttention={waiting + approvals.length + blockers.length} working={workingBots.length + workingRuns.length} unreadMail={app.mailCounts?.unread ?? null} />
+          <section className="today-urgent" data-empty={needs === 0}>
             {needs > 0 && <Head title="Needs you" note="agent approvals and questions" />}
             {needs > 0 && (
               <Card>
@@ -394,9 +394,47 @@ export function Today() {
             )}
           </section>
 
+          <section className="today-briefing-section">
+            <GitHubBriefing taskAttention={waiting + approvals.length + blockers.length} working={workingBots.length + workingRuns.length} unreadMail={app.mailCounts?.unread ?? null} />
+          </section>
           <DashboardActivity runs={runs.filter(r=>inArea(r.node_id))} />
-          <section>
-            <Head title="The day" note="from your calendar" />
+
+
+          {owed.length > 0 && (
+            <section>
+              <Head title="You said you'd" note="recurring, and not done today" />
+              <Card>
+                {owed.map(({ s, missed }) => (
+                  <Row
+                    key={s.id}
+                    onClick={() =>
+                      s.node_id ? openNodeThread(s.node_id, s.name) : app.setRailView('calendar')
+                    }
+                  >
+                    <Dot tone={missed != null && missed >= 2 ? 'bg-red-400' : 'bg-line2'} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[12.5px] text-ink">{s.name}</span>
+                    </span>
+                    {missed == null ? (
+                      <span className="shrink-0 text-[10.5px] text-muted">never run</span>
+                    ) : missed >= 2 ? (
+                      <span className="shrink-0 text-[10.5px] text-err">
+                        {missed} days since
+                      </span>
+                    ) : null}
+                    <span className="shrink-0 text-[10.5px] text-muted">
+                      {nameOf(s.node_id) || s.every}
+                    </span>
+                  </Row>
+                ))}
+              </Card>
+            </section>
+          )}
+        </div>
+
+        <div className="today-aside flex w-[290px] shrink-0 flex-col gap-5">
+          <section className="today-agenda">
+            <Head title="Schedule" note="from your calendar" />
             {items === null ? (
               <Card>
                 <Row>
@@ -452,40 +490,6 @@ export function Today() {
               </Card>
             )}
           </section>
-
-          {owed.length > 0 && (
-            <section>
-              <Head title="You said you'd" note="recurring, and not done today" />
-              <Card>
-                {owed.map(({ s, missed }) => (
-                  <Row
-                    key={s.id}
-                    onClick={() =>
-                      s.node_id ? openNodeThread(s.node_id, s.name) : app.setRailView('calendar')
-                    }
-                  >
-                    <Dot tone={missed != null && missed >= 2 ? 'bg-red-400' : 'bg-line2'} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[12.5px] text-ink">{s.name}</span>
-                    </span>
-                    {missed == null ? (
-                      <span className="shrink-0 text-[10.5px] text-muted">never run</span>
-                    ) : missed >= 2 ? (
-                      <span className="shrink-0 text-[10.5px] text-err">
-                        {missed} days since
-                      </span>
-                    ) : null}
-                    <span className="shrink-0 text-[10.5px] text-muted">
-                      {nameOf(s.node_id) || s.every}
-                    </span>
-                  </Row>
-                ))}
-              </Card>
-            </section>
-          )}
-        </div>
-
-        <div className="today-aside flex w-[290px] shrink-0 flex-col gap-5">
           <section>
             <Head title="Dev is working on" note="Live work" />
             <Card>
@@ -533,7 +537,7 @@ export function Today() {
                     ? `${running} service${running === 1 ? '' : 's'} running`
                     : 'No services running'}
                 </span>
-                <span className="shrink-0 text-[10.5px] text-faint">Dashboard</span>
+                <span className="shrink-0 text-[10.5px] text-faint">Operations</span>
               </Row>
             </Card>
           </section>
@@ -554,7 +558,7 @@ export function Today() {
 
         </div>
       </div>
-      <div className="today-composer-wrap"><button className="today-composer" onClick={()=>app.setRailView('chat')}><Icon name="ai" size={18}/><span>Ask Dev, or tell me what to work on…</span><Icon name="chevron-right" size={17}/></button></div>
+
     </div></RepositoryActivityProvider>
   )
 }

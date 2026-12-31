@@ -2,7 +2,7 @@
 
 ## Current review: real DevDeck components
 
-The user reviewed the sample prototype and asked for the real app to be restyled without losing capabilities. The live application source now uses the Astryx neutral-theme bundled Figtree font and the preview's quiet charcoal/light palettes, existing semantic tokens, flatter real pages, refined shell, and responsive plugin settings. All 16 bundled plugins plus core Settings still render their existing controllers, routes, native interfaces, dock layout and permission boundaries. Alternate themes remain selectable. This is an Astryx-inspired visual adaptation, not a wholesale conversion of every interactive primitive to Astryx components.
+The user rejected both the sample prototype that simplified capabilities and the first visual-only restyle. The current branch restructures the real workspace and preserves the existing features. The live application source now uses the Astryx neutral-theme bundled Figtree font and the preview's quiet charcoal/light palettes, existing semantic tokens, flatter real pages, refined shell, and responsive plugin settings. All 16 bundled plugins plus core Settings still render their existing controllers, routes, native interfaces, dock layout and permission boundaries. Alternate themes remain selectable. This is an Astryx-inspired visual adaptation, not a wholesale conversion of every interactive primitive to Astryx components.
 
 For safe visual review, use the existing fixture server (mock IPC, actual app shell and page components):
 
@@ -12,6 +12,16 @@ Open **http://127.0.0.1:5199/harness/plugins.html**. Data and command results ar
 
 Review the recommendations in [REVIEW.md](./REVIEW.md). Run the real-page visual regression with `node design/astryx/check-real.mjs` (set CHROMIUM_PATH to installed Chromium if necessary). This checks each actual page in dark and light, Figtree availability, shell overflow and zero browser exceptions or external requests.
 
+
+### Structural redesign
+
+- One framed application canvas, with the original docked contextual sidebar and the original collapsible/resizable console inside it. The rail remains visible independently of console height.
+- The branded application menu contains every original File, View, Build and Help action; a centered Astryx Button opens the real page finder, including hidden-but-enabled pages. Search, Ctrl+K, keyboard selection, Escape and focus recovery; no arbitrary plugin commands run.
+- Grouped rail, pinned Settings, team/recent shortcuts, persisted navigation ordering and resize/collapse still supported.
+- Today is decision-first with a real Ask Dev entry at the top and agenda alongside activity; Work has a compact list with the original board still available, using the same cards, detail and controls. Inbox, the Mail reader/list, and plugin manager are reorganised while retaining their actual data and controls.
+- All other existing feature pages render within the new shared shell and palette. This remains a branch for visual review and further page-specific improvements, not a production release.
+
+Run `node design/astryx/check-workspace-layout.mjs` for the nine structural checks. The 34-page dark/light walkthrough still passes. Existing feature/plugin/isolated external package, mailbox switching, Work history, sidebar, six-theme page consistency, appearance and accent checks pass on this revision. The prior unmatched legacy tests and exact lockfile/native acceptance remain separate before merge.
 ## Historical standalone concept
 Single interactive review of the **complete app**, using actual pinned Astryx React components in an isolated browser entry. This is **not** a replacement live app; every record and mutation is synthetic, and there are no Tauri calls. The original plugin architecture, SQLite, credentials, approvals, real agent sessions, Dockview and terminals remain untouched.
 

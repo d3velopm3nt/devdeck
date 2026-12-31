@@ -8,7 +8,7 @@
 - Consistent controls, focus, semantic status badges, shared headings, quieter navigation, fewer decorative gradients, and removed one unused empty title-bar strip, and made the existing plugin manager use available desktop width without hiding controls. Current plugin routes, groups, ordering, visibility, settings, native menus, approval paths, data and workspaces are retained.
 - Keep the actual React components and controllers. Do not copy the sample mock data, fabricated actions, or duplicate navigation into the product. Do not change permissions, backend, persisted schemas, IDs, data or feature availability for cosmetic reasons.
 
-## Recommendations for discussion (not yet implemented)
+## Recommendations for discussion (structural first pass implemented; decisions remain)
 
 | # | Area | Preserve | Recommendation |
 | --- | --- | --- | --- |
@@ -41,3 +41,8 @@ Suggested review order: (1) Today/Work/Inbox boundaries; (2) Spaces/Chat workflo
 - Captured all 17 real destinations in both themes: 34 successful screenshots with no browser exceptions, document overflow or external requests in that walkthrough. All eight palettes, keyboard/theme persistence, input accent checks, page header fit, mail switching and Work runs/history passed their targeted fixture tests. The completion workflow passed using the existing script with only its hard-coded fixture server/Chrome path redirected.
 - Legacy check-design-system, check-work-page, check-team-builder and check-agent-library scripts stopped at obsolete or unmatched controls. In particular, the old Work workflow dropdown and GitHub issues tab are absent from the earlier source too; current Work history, completion and visibility suites pass. These scripts are not counted as green and need reconciliation against the current product before release.
 - None of these is a live native database, mail, agent or terminal acceptance test. A clean lockfile installation remains a separate prerequisite before merge.
+### Structural pass — 31 December, after user review
+
+The shared shell, actual app actions dropdown, page finder, rail grouping, workspace/console frame, Today agenda and composer placement, compact Work list with retained board, Inbox requests, Mail reading layout, and plugin manager presentation were implemented using the original controllers and pages. The finder never enables plugins or executes arbitrary commands. Existing routes, persisted menu customizations, native approvals, dock persistence, data and connections are retained. Further reduction of overlapping dashboard roles and optional pane content remain for review, not automatically removed.
+
+Final validation: type-check, production Vite build, nine structural checks (including protected page availability and real populated Work item detail across both layouts), 34 real screen/theme captures and nine existing browser suites pass with mocked IPC. Prior unmatched legacy tests and live Windows/native acceptance remain outstanding; no merge or data mutation.

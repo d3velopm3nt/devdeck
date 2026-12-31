@@ -306,9 +306,9 @@ export function ReusableTeams({
             <Plus size={16} /> Create team
           </button>}/>
         <div className="wf-toolbar ds-toolbar">
-          <label className="wf-search"><Search size={17} /><input aria-label="Search teams" placeholder="Search your teams…" value={search} onChange={e => setSearch(e.target.value)} /></label>
+          <label className="wf-search"><Search size={17} /><input aria-label="Search teams" placeholder="Search your teamsâ€¦" value={search} onChange={e => setSearch(e.target.value)} /></label>
           <FilterTabs label="Filter teams" value={filter} onChange={setFilter} options={[{id:'all',label:'All teams',icon:'contacts'},{id:'active',label:'Working',icon:'run'},{id:'solo',label:'Solo',icon:'agent'}]}/>
-          <select className="wf-filter" aria-label="Sort teams" value={sort} onChange={e => setSort(e.target.value)}><option value="name">Name A–Z</option><option value="size">Largest team</option></select>
+          <select className="wf-filter" aria-label="Sort teams" value={sort} onChange={e => setSort(e.target.value)}><option value="name">Name Aâ€“Z</option><option value="size">Largest team</option></select>
           <FilterTabs label="Team view" value={view} onChange={setView} options={[{id:'cards',label:'Cards',accessibleLabel:'Team card view',icon:'layout'},{id:'table',label:'Table',accessibleLabel:'Team table view',icon:'list'}]}/>
         </div>
         {error && (
@@ -317,7 +317,7 @@ export function ReusableTeams({
           </p>
         )}
         {loading ? (
-          <p className="text-muted">Loading teams…</p>
+          <p className="text-muted">Loading teamsâ€¦</p>
         ) : (
           !teams.length && (
             <div className="wf-empty">
@@ -409,7 +409,7 @@ export function ReusableTeams({
           disabled={busy}
           onClick={() => void save()}
         >
-          {busy ? "Saving…" : "Save team"}
+          {busy ? "Savingâ€¦" : "Save team"}
         </button>
       </header>
       {error && (
@@ -629,7 +629,7 @@ export function ReusableTeams({
                     <option value="worker">Worker</option>
                   </select>
                 </label>
-                {(!role.reports_to || draft.roles.some(r => r.reports_to === role.name)) && <p className="text-xs text-muted">{!role.reports_to ? 'The team lead must remain a manager.' : 'Reassign this manager’s direct reports before changing their type.'}</p>}
+                {(!role.reports_to || draft.roles.some(r => r.reports_to === role.name)) && <p className="text-xs text-muted">{!role.reports_to ? 'The team lead must remain a manager.' : 'Reassign this managerâ€™s direct reports before changing their type.'}</p>}
                 <p className="text-xs text-muted">
                   Choose a configured workflow agent. Manager roles coordinate
                   through Dev; this does not start a separate manager session.

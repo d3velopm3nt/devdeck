@@ -57,7 +57,7 @@ function Card({
   return (
     <button
       className={`mb-1.5 block w-full rounded-lg border px-3 py-2.5 text-left ${
-        active ? 'border-accent/50 bg-raise' : 'border-line bg-panel hover:border-line3'
+        active ? 'border-indigo-500/50 bg-raise' : 'border-line bg-panel hover:border-line3'
       }`}
       onClick={onClick}
     >
@@ -167,7 +167,7 @@ function TagRow({ item }: { item: StashItem }) {
           <input
             autoFocus
             list="stash-tag-suggestions"
-            className="w-[170px] rounded-full border border-line2 bg-page px-2.5 py-[3px] font-mono text-[10px] text-ink outline-none placeholder:text-faint focus:border-accent"
+            className="w-[170px] rounded-full border border-line2 bg-page px-2.5 py-[3px] font-mono text-[10px] text-ink outline-none placeholder:text-faint focus:border-indigo-500"
             placeholder="tag, another tag"
             value={draft}
             onChange={(e) => {
@@ -194,7 +194,7 @@ function TagRow({ item }: { item: StashItem }) {
         </>
       ) : (
         <button
-          className="rounded-full border border-dashed border-line3 px-2 py-[2px] font-mono text-[10px] text-muted hover:border-accent/50 hover:text-dim"
+          className="rounded-full border border-dashed border-line3 px-2 py-[2px] font-mono text-[10px] text-muted hover:border-indigo-500/50 hover:text-dim"
           onClick={() => setOpen(true)}
         >
           + tag
@@ -515,7 +515,7 @@ function Detail({ item, now }: { item: StashItem; now: number }) {
         <div className="min-w-0 flex-1">
           {stashEditing ? (
             <input
-              className="w-full rounded border border-line2 bg-panel px-2 py-1 text-[13px] font-semibold text-ink outline-none placeholder:text-faint focus:border-accent"
+              className="w-full rounded border border-line2 bg-panel px-2 py-1 text-[13px] font-semibold text-ink outline-none placeholder:text-faint focus:border-indigo-500"
               placeholder="Give it a name"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
@@ -600,7 +600,7 @@ function Detail({ item, now }: { item: StashItem; now: number }) {
         {stashEditing ? (
           <>
             <textarea
-              className="min-h-[220px] w-full resize-y whitespace-pre-wrap rounded-lg border border-line2 bg-panel px-3.5 py-3 font-mono text-[12px] leading-[1.7] text-body outline-none placeholder:text-faint focus:border-accent"
+              className="min-h-[220px] w-full resize-y whitespace-pre-wrap rounded-lg border border-line2 bg-panel px-3.5 py-3 font-mono text-[12px] leading-[1.7] text-body outline-none placeholder:text-faint focus:border-indigo-500"
               placeholder={item.is_secret ? 'Type a replacement value…' : 'The clip text'}
               value={content}
               onChange={(e) => setContent(e.target.value)}
@@ -659,7 +659,7 @@ function Detail({ item, now }: { item: StashItem; now: number }) {
             Note
           </div>
           <textarea
-            className="min-h-[64px] w-full resize-y rounded-lg border border-line bg-panel px-3.5 py-2.5 text-[12px] leading-[1.6] text-body outline-none placeholder:text-faint focus:border-accent"
+            className="min-h-[64px] w-full resize-y rounded-lg border border-line bg-panel px-3.5 py-2.5 text-[12px] leading-[1.6] text-body outline-none placeholder:text-faint focus:border-indigo-500"
             placeholder="Why you kept this, what it was for, where it came from… (searchable)"
             value={note}
             onChange={(e) => setNote(e.target.value)}

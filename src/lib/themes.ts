@@ -42,16 +42,16 @@ export const THEMES: ThemeDef[] = [
   {
     id: 'dark',
     label: 'DevDeck',
-    blurb: 'Astryx-inspired charcoal, quiet surfaces and a clear blue accent.',
+    blurb: 'Astryx Neutral: quiet charcoal surfaces and a neutral accent.',
     scheme: 'dark',
-    swatch: { app: '#17191b', panel: '#181a1d', accent: '#9cbafc', ink: '#f0f2f4' },
+    swatch: { app: '#1b1b1b', panel: '#262626', accent: '#f1f1f1', ink: '#ffffff' },
   },
   {
     id: 'light',
     label: 'DevDeck light',
     blurb: 'A crisp neutral daylight palette with the same visual hierarchy.',
     scheme: 'light',
-    swatch: { app: '#ffffff', panel: '#ffffff', accent: '#255bbd', ink: '#20252d' },
+    swatch: { app: '#f1f1f1', panel: '#ffffff', accent: '#1b1b1b', ink: '#111111' },
   },
   {
     id: 'claude',

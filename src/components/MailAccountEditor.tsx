@@ -407,7 +407,7 @@ export function MailAccountEditor() {
               <input
                 className="input w-full"
                 value={def.name}
-                placeholder="Dewald · DevelTech"
+                placeholder="Your name · Company"
                 onChange={(e) => setDef((d) => ({ ...d, name: e.target.value }))}
               />,
             )}

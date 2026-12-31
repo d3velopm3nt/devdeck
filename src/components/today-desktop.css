@@ -56,11 +56,10 @@
 @container (max-width: 600px) { .today-activity-row { flex-wrap: wrap; } .today-activity-row > .ds-state { margin-left: 31px; } }
 
 /* One calm landing surface; retain all real briefing, approval, activity,
-   calendar and connection sections. No decorative status cue on every row. */
+   calendar and connection sections. */
 .today-desktop { background: var(--c-page); }
 .today-desktop .dev-briefing { background: var(--c-panel); border-color: var(--c-line); border-radius: var(--ds-card-radius); }
 .today-activity,.today-connections,.today-aside>section:first-child { border-color: var(--c-line); border-radius: var(--ds-card-radius); }
-.today-activity-row:before { content: none; }
 .today-activity-row:hover { background: color-mix(in srgb,var(--c-hover) 60%,transparent); }
 .today-activity header>div { background: var(--c-page); }
 .today-activity header button[aria-pressed=true] { background: var(--c-raise); color: var(--c-ink); }

@@ -107,7 +107,7 @@ function CardHead({ title, count, action, onAction }: { title: string; count?: R
       <span className="h-px flex-1 bg-line" />
       {count != null && <span className="text-[10.5px] text-muted">{count}</span>}
       {action && (
-        <button className="text-[10.5px] text-accent hover:underline" onClick={onAction}>
+        <button className="text-[10.5px] text-indigo-400 hover:underline" onClick={onAction}>
           {action}
         </button>
       )}
@@ -246,7 +246,7 @@ export function Home() {
       {/* header */}
       <div className="flex items-center gap-2 border-b border-line bg-panel px-3 py-2">
         <span className="text-[13px] font-semibold text-ink">
-          <span className="text-accent">❯_</span> Operations
+          <span className="text-indigo-400">❯_</span> Dashboard
         </span>
         <span className="text-faint">·</span>
         <span className="text-[11px] text-muted">
@@ -295,7 +295,7 @@ export function Home() {
               return (
                 <section key={ws.id}>
                   <div className="mb-2 flex items-center gap-2">
-                    <span className="flex items-center text-accent"><Icon name="workspace" size={14} /></span>
+                    <span className="flex items-center text-indigo-400"><Icon name="workspace" size={14} /></span>
                     <span className="text-[13px] font-semibold text-ink">{ws.name}</span>
                     <span className="text-[11px] text-muted">
                       {projects.length} space{projects.length === 1 ? '' : 's'}
@@ -373,9 +373,9 @@ export function Home() {
                   <button className="truncate text-[12.5px] font-semibold text-ink hover:underline" title="Open the service page" onClick={() => openService(s.id, s.name)}>
                     {s.name}
                   </button>
-                  <span className="shrink-0 text-[11px] font-medium text-accent">{projName(s.project_id)}</span>
+                  <span className="shrink-0 text-[11px] font-medium text-indigo-400">{projName(s.project_id)}</span>
                   <span className="ml-auto flex shrink-0 items-center gap-2.5 font-mono text-[10.5px] text-muted">
-                    {port != null && <span className="text-accent">:{port}</span>}
+                    {port != null && <span className="text-indigo-300">:{port}</span>}
                     <span>{fmtUptime(svcStates[s.id]?.started_at, now)}</span>
                     {st && <span>{st.cpu.toFixed(0)}%</span>}
                     {st && <span>{st.mem_mb.toFixed(0)}MB</span>}
@@ -416,7 +416,7 @@ export function Home() {
                 <span className="shrink-0 text-[11px] text-muted">{projName(s.project_id)}</span>
                 <span className="ml-auto font-mono text-[10.5px] text-faint">idle</span>
                 <button
-                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent/15 text-accent hover:bg-accent/30"
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-indigo-500/15 text-indigo-300 hover:bg-indigo-500/30"
                   title="Start"
                   onClick={() => void requestStartService(s)}
                 >
@@ -447,7 +447,7 @@ export function Home() {
                     </span>
                     <span className={`shrink-0 text-[10px] font-semibold uppercase ${LEVEL_STYLE[i.level] ?? 'text-dim'}`}>{i.level}</span>
                     <span className="min-w-0 flex-1 truncate text-[11.5px] text-dim">
-                      <span className="text-accent">{i.service}</span> {i.line}
+                      <span className="text-indigo-400">{i.service}</span> {i.line}
                     </span>
                   </button>
                 ))}
@@ -469,7 +469,7 @@ export function Home() {
               {lastLogs.map((l) => (
                 <div key={l.seq} className="truncate">
                   <span className="text-faint">{new Date(l.ts).toLocaleTimeString([], { hour12: false })}</span>{' '}
-                  <span className="text-accent">{l.service}</span>{' '}
+                  <span className="text-indigo-300">{l.service}</span>{' '}
                   <span className={l.level === 'error' ? 'text-err' : l.level === 'warn' ? 'text-warn' : ''}>{l.line}</span>
                 </div>
               ))}

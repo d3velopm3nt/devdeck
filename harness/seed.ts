@@ -7,13 +7,13 @@ const now = Date.UTC(2026, 8, 6, 9, 42) // fixed clock: screenshots must not dri
 
 const accounts = [
   {
-    id: 1, name: 'Dewald', address: 'd3velopm3nt@gmail.com', kind: 'gmail',
+    id: 1, name: 'Example user', address: 'd3velopm3nt@gmail.com', kind: 'gmail',
     imap_host: 'imap.gmail.com', imap_port: 993, smtp_host: 'smtp.gmail.com', smtp_port: 465,
     username: '', signature: '', is_default: false, sort: 0, created_at: now - 9e8,
     last_sync: now - 120000, last_error: '', has_password: true,
   },
   {
-    id: 2, name: 'Dewald · DevelTech', address: 'hello@develtech.co.za', kind: 'imap',
+    id: 2, name: 'Example user · DevelTech', address: 'hello@develtech.co.za', kind: 'imap',
     imap_host: 'mail.develtech.co.za', imap_port: 993,
     smtp_host: 'mail.develtech.co.za', smtp_port: 465,
     username: 'hello@develtech.co.za', signature: 'DevelTech · develtech.co.za',
@@ -89,7 +89,7 @@ const bodies: Record<number, unknown> = {
       '<div style="margin-top:2px;font-size:11.5px;color:#99f6e4">Retainer proposal · October 2026</div>' +
       '</td></tr></table>' +
       '<div style="padding:16px 20px">' +
-      '<p style="margin:0 0 12px">Hi Dewald, the numbers below match what we agreed on the call. ' +
+      '<p style="margin:0 0 12px">Hi Example user, the numbers below match what we agreed on the call. ' +
       'Countersign the PDF and we are good to start on the 7th.</p>' +
       '<table style="width:100%;border-collapse:collapse;font-size:12.5px">' +
       '<tr><td style="border-bottom:1px solid #e2e8f0;padding:7px 0;color:#475569">Sprint capacity — 2 devs × 4 weeks</td>' +
@@ -111,7 +111,7 @@ const bodies: Record<number, unknown> = {
       'Authentication-Results: mx.develtech.co.za;\n' +
       '  spf=pass  dkim=pass  dmarc=pass\n' +
       'From: Lerato Mahlangu <lerato@sableretail.example>\n' +
-      'To: Dewald <hello@develtech.co.za>\n' +
+      'To: Example user <hello@develtech.co.za>\n' +
       'Subject: Sable Retail — October retainer & checkout traces\n' +
       'Content-Type: multipart/mixed; boundary="=_2f9c"',
     attachments: [
@@ -125,7 +125,7 @@ const bodies: Record<number, unknown> = {
 const defaultBody = (id: number) => ({
   id,
   body_text:
-    'Morning Dewald,\n\nThe board signed off Phase 2 this morning — no changes to the scope we\n' +
+    'Morning Example user,\n\nThe board signed off Phase 2 this morning — no changes to the scope we\n' +
     'discussed. Please invoice against PO 4471 and we will settle on the usual\n30 days.\n\n' +
     'One ask: can the migration window land on a Sunday? Warehouse runs a full\nshift on Saturdays now.\n\nThanks,\nRiaan',
   body_html: '',

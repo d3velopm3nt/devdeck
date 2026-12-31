@@ -130,4 +130,4 @@
    separates groups without competing with issue status and task actions. */
 .wh-column { background:var(--c-panel); border-radius:var(--ds-card-radius); }
 .wh-search { border-radius:var(--ds-control-radius); }
-.wh-header { padding-top:20px; padding-bottom:16px; }
+.wh-header { padding-top:12px; padding-bottom:10px; }

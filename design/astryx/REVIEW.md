@@ -1,14 +1,16 @@
+> Current scope: styling only. The recommendations below are discussion items, not authorization to change layouts or functionality.
+
 # DevDeck redesign review — preserve capabilities
 
 **Decision:** Restyle the real app, not replace it with a second implementation. The standalone prototype is an earlier concept only. Review the actual components via [local fixture](http://127.0.0.1:5199/harness/plugins.html); the fixture uses the real shell, plugins and page components but mock Tauri IPC. The Windows app uses the same restyled source with its normal native backend.
 
 ## First pass (on the design branch)
 
-- Figtree, Astryx's locally bundled neutral-theme font. Dark/light default palettes match the approved direction: neutral surfaces, clear blue accent, readable secondary text; preserve the six other selectable themes and stored IDs.
-- Consistent controls, focus, semantic status badges, shared headings, quieter navigation, fewer decorative gradients, and removed one unused empty title-bar strip, and made the existing plugin manager use available desktop width without hiding controls. Current plugin routes, groups, ordering, visibility, settings, native menus, approval paths, data and workspaces are retained.
+- Figtree, Astryx's locally bundled neutral-theme font. Dark/light default palettes match the approved direction: Astryx Neutral surfaces and accent, readable secondary text; preserve the six other selectable themes and stored IDs.
+- Consistent controls, focus, semantic status badges, shared headings, quieter navigation, fewer decorative gradients, without changing the original shell or page layouts. Current plugin routes, groups, ordering, visibility, settings, native menus, approval paths, data and workspaces are retained.
 - Keep the actual React components and controllers. Do not copy the sample mock data, fabricated actions, or duplicate navigation into the product. Do not change permissions, backend, persisted schemas, IDs, data or feature availability for cosmetic reasons.
 
-## Recommendations for discussion (structural first pass implemented; decisions remain)
+## Recommendations for discussion (proposals only; decisions remain)
 
 | # | Area | Preserve | Recommendation |
 | --- | --- | --- | --- |

@@ -102,3 +102,16 @@
 .connector-search { background:var(--c-panel); border-radius:var(--ds-control-radius); }
 .connector-chips button { border-radius:var(--ds-control-radius); box-shadow:none; }
 .connector-chips button[aria-pressed=true] { box-shadow:none; }
+/* Dense neutral presentation, existing catalogue and actions unchanged. */
+.connector-card { padding:10px 12px; min-height:96px; grid-template-columns:44px minmax(0,1fr); column-gap:12px; }
+.connector-mark { width:44px;height:44px;border-radius:6px; }
+.connector-mark>svg { width:28px;height:28px; }
+.connector-card h3 { font-size:14px; }
+.connector-workspace-badge,.connector-count,.connector-category { border-radius:6px; }
+.connector-grid { gap:8px 10px; }
+.connector-chips { gap:6px;margin-top:10px;margin-bottom:14px; }
+.connector-chips button { padding:4px 9px;min-height:28px; }
+.connector-section { margin-top:16px; }
+.connector-section-heading { margin-bottom:8px; }
+.connector-section-heading h2 { font-size:16px; }
+.connectors-inner { padding:16px 22px 20px; }

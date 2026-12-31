@@ -1,5 +1,3 @@
-import './shell/workspace-redesign.css'
-import { PageFinder } from './shell/PageFinder'
 import { DeckLogo } from './widget/DeckLogo'
 import { NotificationCenter } from './components/NotificationCenter'
 import { SetupBanner } from './components/setup/SetupBanner'
@@ -110,8 +108,6 @@ function Menu({
               }`
             : `inline-flex items-center gap-1 ${accent ? 'btn-primary' : 'btn-ghost'} text-[12px]`
         }
-        aria-expanded={open}
-        onKeyDown={event => { if(event.key === 'Escape') setOpen(false) }}
         onClick={() => setOpen((o) => !o)}
       >
         {label}
@@ -119,7 +115,7 @@ function Menu({
       {open && (
         <>
           <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
-          <div className="devdeck-app-menu absolute left-0 top-full z-40 mt-1 min-w-52 rounded border border-line2 bg-menu p-1 shadow-xl" role="region" aria-label="Application actions">
+          <div className="absolute left-0 top-full z-40 mt-1 min-w-52 rounded border border-line2 bg-menu p-1 shadow-xl">
             {children(() => setOpen(false))}
           </div>
         </>
@@ -726,8 +722,8 @@ export default function App() {
   }
 
   return (
-    <div className="devdeck-shell flex h-screen flex-col bg-app text-body">
-      {/* Top bar: native window chrome and actual application actions.
+    <div className="flex h-screen flex-col bg-app text-body">
+      {/* Top bar: the app menu, then the workspaces, then what needs you.
           Launch, Layout and Widget folded into the menu — they are things you
           *start*, and they were sitting in the corner you look at to find out
           whether anything is waiting. Terminal moved for the same reason: it
@@ -738,9 +734,13 @@ export default function App() {
           controls live at its right end. Interactive children are unaffected —
           Tauri only starts a drag when the element you pressed carries the
           attribute itself. */}
-      <div className="devdeck-titlebar flex items-stretch border-b border-line bg-panel" data-tauri-drag-region>
+      <div className="flex items-stretch border-b border-line bg-panel" data-tauri-drag-region>
         <Menu
-          label={<span className="inline-flex items-center gap-2"><DeckLogo size={22} /> DevDeck <Icon name="chevron-down" size={13}/></span>}
+          label={
+            <span className="inline-flex items-center gap-1.5">
+              <DeckLogo size={20} /> DevDeck
+            </span>
+          }
         >
           {(close) => (
             <>
@@ -757,8 +757,18 @@ export default function App() {
               >
                 <Icon name="settings" size={13} /> Settings
               </button>
-              <div className="app-menu-section">File</div>
-              <div className="px-2 py-1 text-[9.5px] font-semibold uppercase tracking-[0.06em] text-faint">
+            </>
+          )}
+        </Menu>
+
+        {/* The four standard menus, beside the brand rather than inside it.
+            Every item here already existed in the one DevDeck dropdown; this
+            only says out loud which kind of thing each one is. */}
+        <div className="flex items-center gap-0.5 self-center pl-1">
+          <Menu bar label="File">
+            {(close) => (
+              <>
+                <div className="px-2 py-1 text-[9.5px] font-semibold uppercase tracking-[0.06em] text-faint">
                   New terminal
                 </div>
                 {app.shells.map((sh) => (
@@ -795,8 +805,14 @@ export default function App() {
                     ))}
                   </>
                 )}
-              <div className="app-menu-section">View</div>
-              <div className="px-2 py-1 text-[9.5px] font-semibold uppercase tracking-[0.06em] text-faint">
+              </>
+            )}
+          </Menu>
+
+          <Menu bar label="View">
+            {(close) => (
+              <>
+                <div className="px-2 py-1 text-[9.5px] font-semibold uppercase tracking-[0.06em] text-faint">
                   Layout
                 </div>
                 <button
@@ -868,8 +884,14 @@ export default function App() {
                   <Icon name="widget" size={13} /> Command widget
                   <span className="ml-auto text-[10px] text-faint">{app.hotkey}</span>
                 </button>
-              <div className="app-menu-section">Build</div>
-              {app.profiles.length === 0 ? (
+              </>
+            )}
+          </Menu>
+
+          <Menu bar label="Build">
+            {(close) => (
+              <>
+                {app.profiles.length === 0 ? (
                   <div className="px-2 py-1.5 text-[11.5px] text-muted">No launch profiles yet.</div>
                 ) : (
                   <>
@@ -904,8 +926,14 @@ export default function App() {
                     </button>
                   </>
                 )}
-              <div className="app-menu-section">Help</div>
-              <button
+              </>
+            )}
+          </Menu>
+
+          <Menu bar label="Help">
+            {(close) => (
+              <>
+                <button
                   className="menu-item"
                   onClick={() => {
                     close()
@@ -925,10 +953,10 @@ export default function App() {
                 >
                   <Icon name="external" size={13} /> GitHub repository
                 </button>
-            </>
-          )}
-        </Menu>
-        <div className="devdeck-commandbar" data-tauri-drag-region><PageFinder expanded={true}/></div>
+              </>
+            )}
+          </Menu>
+        </div>
 
         <div className="ml-auto flex items-center gap-2.5 pl-2 pr-1">
           <AgentCluster />
@@ -959,6 +987,13 @@ export default function App() {
         <WindowControls />
       </div>
 
+      {/* Workspaces get the row to themselves. Sharing the title bar with the
+          menus meant two different kinds of thing — commands and places —
+          competing for the same strip. */}
+      <div className="flex items-stretch border-b border-line bg-panel" data-tauri-drag-region>
+      </div>
+
+
       {/* The goal you are on, when you are on one. Above the update bar
           because it is about right now and the update bar is not. */}
       <FocusBar />
@@ -987,36 +1022,33 @@ export default function App() {
       <SetupBanner />
       <ApprovalBar />
 
-      {/* Workspace is a single contained canvas. Contextual sidebars, dock,
-          bottom console and persistent plugin views keep their existing owners. */}
-      <div className="devdeck-workspace flex min-h-0 flex-1">
+      {/* Shell: rail → contextual sidebar → view surface */}
+      <div className="flex min-h-0 flex-1">
         <Rail />
-        <div className="devdeck-canvas flex min-w-0 min-h-0 flex-1 flex-col">
-          <div className="devdeck-canvas-body flex min-w-0 min-h-0 flex-1">
-            <PluginSidebar destination={railView} />
-            <main className="devdeck-main min-w-0 flex-1">
-              <PluginPersistentPages destination={railView} />
-              {railView === 'activity' || railView === 'sessions'
-                ? <FeatureGate pluginId="devdeck.work"><LegacyWorkRedirect view={railView} /></FeatureGate>
-                : railView !== 'settings' && <PluginSurface destination={railView} />}
-              {railView === 'settings' && <ConfigPage />}
-            </main>
-          </div>
-          <BottomBar
-            tab={app.bottomTab}
-            onTab={app.setBottomTab}
-            collapsed={app.bottomCollapsed}
-            onToggleCollapsed={() => app.setBottomCollapsed(!app.bottomCollapsed)}
-            height={bottomHeight}
-            onHeight={setBottomHeight}
-          />
-        </div>
+        <PluginSidebar destination={railView} />
+        <main className="min-w-0 flex-1">
+          <PluginPersistentPages destination={railView} />
+          {railView === 'activity' || railView === 'sessions'
+            ? <FeatureGate pluginId="devdeck.work"><LegacyWorkRedirect view={railView} /></FeatureGate>
+            : railView !== 'settings' && <PluginSurface destination={railView} />}
+          {railView === 'settings' && <ConfigPage />}
+        </main>
       </div>
 
       {starting && <StartWorker open={starting} onClose={() => setStarting(null)} />}
 
+      {/* Collapsible / resizable bottom bar: Logs + Processes */}
+      {<BottomBar
+        tab={app.bottomTab}
+        onTab={app.setBottomTab}
+        collapsed={app.bottomCollapsed}
+        onToggleCollapsed={() => app.setBottomCollapsed(!app.bottomCollapsed)}
+        height={bottomHeight}
+        onHeight={setBottomHeight}
+      />}
+
       {/* Status bar */}
-      <div className="devdeck-statusbar flex items-center gap-4 border-t border-line bg-panel px-3 py-1 text-[11px] text-muted">
+      <div className="flex items-center gap-4 border-t border-line bg-panel px-3 py-1 text-[11px] text-muted">
         <span>
           <span className={runningCount ? 'text-ok' : ''}>{runningCount}</span> service
           {runningCount === 1 ? '' : 's'} running

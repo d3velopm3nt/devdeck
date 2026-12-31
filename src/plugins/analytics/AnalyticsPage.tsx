@@ -72,7 +72,7 @@ function Table({
                 </div>
                 <div className="mt-1 h-[3px] overflow-hidden rounded bg-line">
                   <span
-                    className="block h-full bg-indigo-500"
+                    className="block h-full bg-accent"
                     style={{ width: `${Math.round((total / max) * 100)}%` }}
                   />
                 </div>

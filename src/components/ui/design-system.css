@@ -80,3 +80,18 @@
 .ds-toolbar[data-density='compact'] { flex-wrap:nowrap; }
 :is(.btn-primary,.btn-ghost).ds-button[data-density='compact'] { min-height:28px; padding:4px 8px; font-size:11.5px; line-height:18px; }
 @media(pointer:coarse) { :is(.btn-primary,.btn-ghost).ds-button[data-density='compact'] { min-height:44px; } }
+
+/* Astryx visual rhythm adapted to the dense desktop. The existing semantic
+   state map, accessible tab behavior and touch target rules stay authoritative. */
+.ds-page-header .ds-heading-copy > :is(h1,h2) { font-weight: 650; letter-spacing: -.035em; }
+.ds-page-header .ds-heading-copy > .ds-heading-description { color: var(--c-dim); }
+.ds-filter-tabs:not(.ds-compact-tabs):not(.ds-editor-tabs) > button {
+  border-radius: var(--ds-control-radius);
+  font-weight: 500;
+}
+.ds-filter-tabs:not(.ds-compact-tabs):not(.ds-editor-tabs) > button[aria-pressed=true] {
+  border-color: color-mix(in srgb,var(--c-accent) 28%,var(--c-line));
+  background: color-mix(in srgb,var(--c-accent) 10%,var(--c-panel));
+}
+.ds-state { border-radius: 6px; font-variant-numeric: tabular-nums; }
+.ds-card { background-color: var(--c-panel); border-color: var(--c-line); }

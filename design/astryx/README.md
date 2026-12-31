@@ -1,5 +1,18 @@
 # DevDeck / Astryx design direction
 
+## Current review: real DevDeck components
+
+The user reviewed the sample prototype and asked for the real app to be restyled without losing capabilities. The live application source now uses the Astryx neutral-theme bundled Figtree font and the preview's quiet charcoal/light palettes, existing semantic tokens, flatter real pages, refined shell, and responsive plugin settings. All 16 bundled plugins plus core Settings still render their existing controllers, routes, native interfaces, dock layout and permission boundaries. Alternate themes remain selectable. This is an Astryx-inspired visual adaptation, not a wholesale conversion of every interactive primitive to Astryx components.
+
+For safe visual review, use the existing fixture server (mock IPC, actual app shell and page components):
+
+    node node_modules/vite/bin/vite.js --config vite.harness.config.ts --host 127.0.0.1 --port 5199 --strictPort
+
+Open **http://127.0.0.1:5199/harness/plugins.html**. Data and command results are fixtures, not live accounts. The normal DevDeck frontend build includes the same style changes: `tsc -b && vite build`. Full native Windows debug functionality still needs verification before merge. The old port 5188 concept below is archived for comparison; it is not the current review entry.
+
+Review the recommendations in [REVIEW.md](./REVIEW.md). Run the real-page visual regression with `node design/astryx/check-real.mjs` (set CHROMIUM_PATH to installed Chromium if necessary). This checks each actual page in dark and light, Figtree availability, shell overflow and zero browser exceptions or external requests.
+
+## Historical standalone concept
 Single interactive review of the **complete app**, using actual pinned Astryx React components in an isolated browser entry. This is **not** a replacement live app; every record and mutation is synthetic, and there are no Tauri calls. The original plugin architecture, SQLite, credentials, approvals, real agent sessions, Dockview and terminals remain untouched.
 
 ## Open

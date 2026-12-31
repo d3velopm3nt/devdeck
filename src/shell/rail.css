@@ -42,3 +42,19 @@
 .rail-work-count[data-state=review] { --count-color:var(--c-warn); }
 .rail-work-count[data-state=blocked] { --count-color:var(--c-err); }
 .rail-team-name .rail-work-count { margin-left:auto; }
+
+/* Quiet selection, one readable hierarchy, no alteration of plugin order,
+   menu visibility, collapse/resize behavior or workspace state. */
+.app-rail { background: var(--c-app); }
+.app-rail-scroll { gap: 2px; }
+.app-rail button.ds-navigation-item { border-color: transparent; font-weight: 500; }
+.app-rail button.ds-navigation-item[aria-current=page] {
+  border-color: transparent;
+  background: color-mix(in srgb,var(--c-accent) 12%,var(--c-app));
+  color: var(--c-ink);
+  font-weight: 600;
+}
+.rail-team-views button[aria-current=page] { color: var(--c-ink); background: color-mix(in srgb,var(--c-accent) 10%,var(--c-app)); }
+.rail-work-count { border: 0; font-weight: 650; border-radius: 5px; }
+.rail-tool-item[aria-current=page] { background: color-mix(in srgb,var(--c-accent) 12%,var(--c-app)); color: var(--c-ink); font-weight: 600; }
+.rail-tool-item:focus-visible { outline: 2px solid var(--c-accent); outline-offset: -2px; }

@@ -734,7 +734,7 @@ export default function App() {
           controls live at its right end. Interactive children are unaffected —
           Tauri only starts a drag when the element you pressed carries the
           attribute itself. */}
-      <div className="flex items-stretch border-b border-line bg-panel" data-tauri-drag-region>
+      <div className="devdeck-titlebar flex items-stretch border-b border-line bg-panel" data-tauri-drag-region>
         <Menu
           label={
             <span className="inline-flex items-center gap-1.5">
@@ -987,13 +987,6 @@ export default function App() {
         <WindowControls />
       </div>
 
-      {/* Workspaces get the row to themselves. Sharing the title bar with the
-          menus meant two different kinds of thing — commands and places —
-          competing for the same strip. */}
-      <div className="flex items-stretch border-b border-line bg-panel" data-tauri-drag-region>
-      </div>
-
-
       {/* The goal you are on, when you are on one. Above the update bar
           because it is about right now and the update bar is not. */}
       <FocusBar />
@@ -1026,7 +1019,7 @@ export default function App() {
       <div className="flex min-h-0 flex-1">
         <Rail />
         <PluginSidebar destination={railView} />
-        <main className="min-w-0 flex-1">
+        <main className="devdeck-main min-w-0 flex-1">
           <PluginPersistentPages destination={railView} />
           {railView === 'activity' || railView === 'sessions'
             ? <FeatureGate pluginId="devdeck.work"><LegacyWorkRedirect view={railView} /></FeatureGate>
@@ -1048,7 +1041,7 @@ export default function App() {
       />}
 
       {/* Status bar */}
-      <div className="flex items-center gap-4 border-t border-line bg-panel px-3 py-1 text-[11px] text-muted">
+      <div className="devdeck-statusbar flex items-center gap-4 border-t border-line bg-panel px-3 py-1 text-[11px] text-muted">
         <span>
           <span className={runningCount ? 'text-ok' : ''}>{runningCount}</span> service
           {runningCount === 1 ? '' : 's'} running

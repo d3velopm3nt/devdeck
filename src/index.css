@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import '@astryxdesign/theme-neutral/fonts.css';
 @import 'dockview-core/dist/styles/dockview.css';
 
 @import './widget/deck.css';
@@ -15,67 +16,64 @@
    flipping one attribute on <html>.
 --------------------------------------------------------------------------- */
 :root {
-  /* surfaces */
-  --c-app: #0b0e14;      /* window ground */
-  --c-page: #0d1017;     /* documents / pages */
-  --c-panel: #11141c;    /* bars, sidebars */
-  --c-raise: #151923;    /* cards on a panel */
-  --c-menu: #1a1f2b;     /* popovers, menus, sheets */
-  --c-hover: #232b3b;    /* hover fill on interactive rows */
-  --c-soft: rgb(30 41 59 / 0.4); /* soft button fill */
+  /* Astryx-inspired DevDeck neutral palette: distinct surfaces, quiet lines,
+     readable text, and one blue accent. Other saved themes remain supported. */
+  --c-app: #17191b;
+  --c-page: #101214;
+  --c-panel: #181a1d;
+  --c-raise: #1e2124;
+  --c-menu: #202329;
+  --c-hover: #25282e;
+  --c-soft: rgb(255 255 255 / 0.045);
 
-  /* lines */
-  --c-line: #1e293b;
-  --c-line2: #334155;
-  --c-line3: #64748b;
+  --c-line: #2c3036;
+  --c-line2: #373d45;
+  --c-line3: #626d7b;
 
-  /* text */
-  --c-ink: #e2e8f0;      /* headings, emphasized */
-  --c-body: #cbd5e1;     /* default body */
-  --c-dim: #94a3b8;      /* secondary */
-  --c-muted: #8492a6;    /* tertiary text on page, panel and raised surfaces */
-  --c-faint: #475569;    /* barely-there */
+  --c-ink: #f0f2f4;
+  --c-body: #d4d9df;
+  --c-dim: #a5acb6;
+  --c-muted: #9aa3b0;
+  --c-faint: #858d9a;
 
-  /* accent + status (text-safe on this theme's surfaces) */
-  --c-accent: #818cf8;
-  --c-ok: #4ade80;
-  --c-warn: #fbbf24;
-  --c-err: #f87171;
-  --c-info: #38bdf8;
-  --c-viol: #a78bfa;
+  --c-accent: #9cbafc;
+  --c-ok: #63c497;
+  --c-warn: #e4b665;
+  --c-err: #f68c90;
+  --c-info: #85b7fb;
+  --c-viol: #c2a9f9;
 
   color-scheme: dark;
 }
 
 [data-theme='light'] {
-  --c-app: #e9ebf0;
+  --c-app: #ffffff;
   --c-page: #f6f7f9;
-  --c-panel: #fdfdfe;
-  --c-raise: #f0f2f6;
+  --c-panel: #ffffff;
+  --c-raise: #f7f8fb;
   --c-menu: #ffffff;
-  --c-hover: #e7eaf1;
-  --c-soft: rgb(203 213 225 / 0.35);
+  --c-hover: #edf0f5;
+  --c-soft: rgb(32 37 45 / 0.035);
 
-  --c-line: #d9dee7;
-  --c-line2: #c3cbd8;
-  --c-line3: #9aa5b5;
+  --c-line: #dfe3e9;
+  --c-line2: #cbd2dc;
+  --c-line3: #8793a4;
 
-  --c-ink: #16181d;
-  --c-body: #333a45;
-  --c-dim: #5a6472;
-  --c-muted: #626b78;
-  --c-faint: #a5aebb;
+  --c-ink: #20252d;
+  --c-body: #394452;
+  --c-dim: #566170;
+  --c-muted: #606c7d;
+  --c-faint: #697586;
 
-  --c-accent: #4f46e5;
-  --c-ok: #15803d;
-  --c-warn: #b45309;
-  --c-err: #dc2626;
-  --c-info: #0369a1;
-  --c-viol: #6d28d9;
+  --c-accent: #255bbd;
+  --c-ok: #216b50;
+  --c-warn: #92600b;
+  --c-err: #b42336;
+  --c-info: #15619c;
+  --c-viol: #6944aa;
 
   color-scheme: light;
 }
-
 /* Claude — warm paper. A near-black ink on an off-white that has yellow in it,
    with clay for the accent. Status colours are pulled down and warmed so none
    of them glows on paper. */
@@ -279,6 +277,7 @@
   --color-err: var(--c-err);
   --color-info: var(--c-info);
   --color-viol: var(--c-viol);
+  --font-sans: Figtree, 'Segoe UI', system-ui, sans-serif;
 }
 
 html,
@@ -289,7 +288,7 @@ body,
   overflow: hidden;
   background: var(--c-app);
   color: var(--c-body);
-  font-family: 'Segoe UI', system-ui, sans-serif;
+  font-family: Figtree, 'Segoe UI', system-ui, sans-serif;
 }
 
 /* The capture toast is a transparent, undecorated window: it has to float
@@ -303,7 +302,8 @@ html[data-window='toast'] #root {
 
 /* shared control styles */
 .input {
-  @apply rounded border border-line2 bg-page px-2 py-1 text-ink outline-none placeholder:text-faint focus:border-accent;
+  @apply border border-line2 bg-panel px-2.5 py-1.5 text-ink outline-none placeholder:text-faint focus:border-accent;
+  border-radius: var(--ds-control-radius);
 }
 /* Buttons are flex rows. An icon inside an inline button wraps onto its own
    line above the label the moment the button is narrow — which is how a Back
@@ -314,10 +314,15 @@ html[data-window='toast'] #root {
   @apply inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded px-2.5 py-1 disabled:opacity-50;
   background: var(--c-accent);
   color: var(--c-page);
+  border-radius: var(--ds-control-radius);
+  font-weight: 600;
 }
 .btn-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--c-accent) 85%, var(--c-ink)); }
 .btn-ghost {
-  @apply inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded border border-line2 bg-soft px-2.5 py-1 text-body hover:border-line3 hover:text-ink disabled:opacity-50;
+  @apply inline-flex items-center justify-center gap-1.5 whitespace-nowrap border border-line2 bg-panel px-2.5 py-1 text-body hover:border-line3 hover:text-ink disabled:opacity-50;
+  border-radius: var(--ds-control-radius);
+  font-weight: 500;
+  &:hover:not(:disabled) { background: var(--c-hover); }
 }
 .btn-danger {
   @apply inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded bg-red-600/80 px-2.5 py-1 text-white hover:bg-red-500 disabled:opacity-50;
@@ -348,8 +353,8 @@ html[data-window='toast'] #root {
   --dv-inactivegroup-hiddenpanel-tab-color: var(--c-faint);
   --dv-separator-border: var(--c-line);
   --dv-paneview-header-border-color: var(--c-line);
-  --dv-drag-over-background-color: rgb(99 102 241 / 0.18);
-  --dv-drag-over-border-color: #6366f1;
+  --dv-drag-over-background-color: color-mix(in srgb, var(--c-accent) 18%, transparent);
+  --dv-drag-over-border-color: var(--c-accent);
 }
 
 /* xterm sizing inside dock panels */
@@ -405,3 +410,16 @@ html[data-window='toast'] #root {
 @media (prefers-reduced-motion: reduce) {
   .sheet-panel { animation: none; }
 }
+
+/* The actual native shell uses these styles. Keep native window chrome,
+   menus, layout, focus and all plugin controllers intact. */
+.devdeck-titlebar { min-height: 38px; align-items: center; }
+.devdeck-titlebar > :last-child { align-self: stretch; }
+.devdeck-main { background: var(--c-page); }
+.devdeck-statusbar { font-variant-numeric: tabular-nums; }
+:is(.btn-primary,.btn-ghost,.btn-danger,.menu-item,.input):focus-visible {
+  outline: 2px solid var(--c-accent);
+  outline-offset: 2px;
+}
+.btn-danger { border-radius: var(--ds-control-radius); font-weight: 550; }
+.sheet-panel { box-shadow: -12px 0 42px rgb(0 0 0 / .24); }

@@ -92,3 +92,13 @@
   .connector-custom { display:grid; grid-template-columns:44px minmax(0,1fr); align-items:start; }
   .connector-custom .connector-button { grid-column:2; justify-self:start; margin-left:0; }
 }
+
+/* Flat surfaces keep the catalogue and health/action controls in focus.
+   The branded connector marks and every connection operation are retained. */
+.connectors-page { background:var(--c-page); }
+.connector-card { background:var(--c-panel); border-color:var(--c-line); box-shadow:none; }
+.connector-card:hover { border-color:var(--c-line3); }
+.connector-mark { box-shadow:none; }
+.connector-search { background:var(--c-panel); border-radius:var(--ds-control-radius); }
+.connector-chips button { border-radius:var(--ds-control-radius); box-shadow:none; }
+.connector-chips button[aria-pressed=true] { box-shadow:none; }

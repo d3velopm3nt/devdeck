@@ -330,7 +330,7 @@ export function Rail() {
         <RailButton
           label="Tools"
           icon="tool"
-          active={tools.some((t) => t.view === railView)}
+          active={tools.some((t) => t.view === railView) && (!expanded || !toolsOpen)}
           expanded={expanded}
           onClick={() => {
             if (expanded) setToolsOpen((o) => !o)
@@ -356,7 +356,8 @@ export function Rail() {
         tools.map((t) => (
           <button
             key={t.view}
-            className={`flex h-7 w-full items-center gap-2 rounded-lg pl-8 pr-2 text-[11.5px] ${
+            aria-current={railView === t.view ? 'page' : undefined}
+            className={`rail-tool-item flex h-7 w-full items-center gap-2 rounded-lg pl-8 pr-2 text-[11.5px] ${
               railView === t.view ? 'text-ink' : 'text-muted hover:bg-hover/50 hover:text-dim'
             }`}
             onClick={() => {

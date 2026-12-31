@@ -125,3 +125,9 @@
   .wh-history .activity-reader-body > main { overflow:visible; }
   .wh-history .activity-reader-body > aside { max-height:none; }
 }
+
+/* Actual list and board remain fully functional; a neutral column surface
+   separates groups without competing with issue status and task actions. */
+.wh-column { background:var(--c-panel); border-radius:var(--ds-card-radius); }
+.wh-search { border-radius:var(--ds-control-radius); }
+.wh-header { padding-top:20px; padding-bottom:16px; }

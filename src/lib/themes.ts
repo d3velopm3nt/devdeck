@@ -42,16 +42,16 @@ export const THEMES: ThemeDef[] = [
   {
     id: 'dark',
     label: 'DevDeck',
-    blurb: 'The original night palette — slate surfaces, indigo accent.',
+    blurb: 'Astryx-inspired charcoal, quiet surfaces and a clear blue accent.',
     scheme: 'dark',
-    swatch: { app: '#0b0e14', panel: '#11141c', accent: '#818cf8', ink: '#e2e8f0' },
+    swatch: { app: '#17191b', panel: '#181a1d', accent: '#9cbafc', ink: '#f0f2f4' },
   },
   {
     id: 'light',
     label: 'DevDeck light',
-    blurb: 'The same deck, lit for daylight.',
+    blurb: 'A crisp neutral daylight palette with the same visual hierarchy.',
     scheme: 'light',
-    swatch: { app: '#e9ebf0', panel: '#fdfdfe', accent: '#4f46e5', ink: '#16181d' },
+    swatch: { app: '#ffffff', panel: '#ffffff', accent: '#255bbd', ink: '#20252d' },
   },
   {
     id: 'claude',

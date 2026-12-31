@@ -17,7 +17,7 @@ StateBadge always pairs color with an icon and a readable label. Pass a label wh
 
 ## Typography
 
-The current application font stack is `Segoe UI`, `system-ui`, `sans-serif` in `src/index.css`. Code and paths use the existing `font-mono` utility. Font sizes and weights are currently defined in individual component styles rather than a complete central type-token scale. The gallery shows representative existing styles; it must not imply that every screen already follows a standardized hierarchy.
+The current design branch uses the bundled Astryx neutral-theme Figtree font with Segoe UI, system-ui and sans-serif fallbacks in `src/index.css`. Fonts are local; no network font fetch is needed. Code and paths use the existing `font-mono` utility. Font sizes and weights are currently defined in individual component styles rather than a complete central type-token scale. The gallery shows representative existing styles; it must not imply that every screen already follows a standardized hierarchy.
 
 | Existing use | Size | Weight / line height |
 | --- | --- | --- |

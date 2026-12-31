@@ -31,7 +31,7 @@ export function ConnectionsSidebar() {
   return (
     <div className="flex h-full flex-col bg-app">
       <div className="flex items-center gap-2 border-b border-line px-3 py-2.5">
-        <Icon name="database" size={14} className="text-indigo-400" />
+        <Icon name="database" size={14} className="text-accent" />
         <span className="text-[12.5px] font-semibold text-ink">Connections</span>
         <button
           className="btn-ghost ml-auto inline-flex items-center gap-1 text-[11px]"
@@ -94,7 +94,7 @@ export function ConnectionsSidebar() {
                       title={q.sql}
                       onClick={() => setConnSql(q.sql)}
                     >
-                      <Icon name="query" size={10} className="shrink-0 text-indigo-300" />
+                      <Icon name="query" size={10} className="shrink-0 text-accent" />
                       <span className="truncate">{q.name}</span>
                     </button>
                   ))}

@@ -156,11 +156,11 @@ export function ConnectionsView() {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 px-8 text-center">
         <Icon name="database" size={26} className="text-muted" />
-        <div className="text-[13px] font-medium text-ink">No connection selected</div>
+        <div className="text-[13px] font-medium text-ink">{connections.length ? "Select a database" : "Add a database connection"}</div>
         <div className="max-w-md text-[12px] leading-5 text-muted">
           DevDeck is a <b className="text-dim">runner</b>, not a SQL IDE: it drives the{' '}
           <code>psql</code>, <code>sqlite3</code> and <code>sqlcmd</code> clients you already have
-          and shows you the grid. Add a connection on the left to start.
+          and shows you the grid. {connections.length ? "Select an existing connection on the left to open its queries." : "Select New on the left to add a connection."}
         </div>
       </div>
     )

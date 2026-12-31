@@ -99,7 +99,7 @@ export function RepositoryDiscovery({ onOpenChange, requestedRepo, showSearch = 
   return <section className={`repo-discovery ${!showSearch ? "repo-discovery-hidden" : ""}`} aria-label="Search GitHub repositories">
     <div hidden={!!selected || !showSearch} className="repository-search-heading"><span className="repo-kicker">GITHUB DISCOVERY</span><h2>What will you build next?</h2><p>Find tools, explore skills, and discover what your team could do next.</p></div>
     <form hidden={!!selected || !showSearch} className="repo-search" onSubmit={event => { event.preventDefault(); void run() }}>
-      <input className="input min-w-0 flex-1" aria-label="GitHub search or repository URL" placeholder="Search repositories or paste a GitHub URLâ€¦" value={query} onChange={event => setQuery(event.target.value)} />
+      <input className="input min-w-0 flex-1" aria-label="GitHub search or repository URL" placeholder="Search repositories or paste a GitHub URL…" value={query} onChange={event => setQuery(event.target.value)} />
       <button className="repo-search-submit" aria-label="Search / inspect" title="Search GitHub" disabled={busy || !query.trim()}>{busy ? <span aria-hidden="true">...</span> : <Search size={16} />}</button>
     </form>
     {!selected && showSearch && <div className="repo-search-extras">

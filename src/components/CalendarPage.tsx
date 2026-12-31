@@ -335,7 +335,7 @@ export function CalendarPage() {
             <Icon name="update" size={12} />
           </button>
           <button
-            className="flex items-center gap-1 rounded-md bg-indigo-500 px-2.5 py-1 text-[11.5px] font-semibold text-white hover:bg-indigo-400"
+            className="btn-primary text-[11.5px]"
             title="A new one-off, on the day you are looking at"
             onClick={() => {
               // 09:00 on that day, or the next hour if the day is today and
@@ -807,13 +807,13 @@ function WeekGrid({
             <button
               key={d.toDateString()}
               className={`flex flex-1 items-baseline justify-center gap-1.5 border-l border-line py-1.5 hover:bg-hover/40 ${
-                isToday ? 'bg-indigo-500/[0.06]' : ''
+                isToday ? 'bg-accent/[0.06]' : ''
               }`}
               title="Open this day"
               onClick={() => onPickDay(d)}
             >
               <span
-                className={`text-[11.5px] font-semibold ${isToday ? 'text-indigo-400' : 'text-ink'}`}
+                className={`text-[11.5px] font-semibold ${isToday ? 'text-accent' : 'text-ink'}`}
               >
                 {d.toLocaleDateString([], { weekday: 'short' })}
               </span>
@@ -835,7 +835,7 @@ function WeekGrid({
             <div
               key={d.toDateString()}
               className={`flex min-h-[24px] min-w-0 flex-1 flex-col gap-px border-l border-line px-1 py-1 ${
-                d.toDateString() === today ? 'bg-indigo-500/[0.06]' : ''
+                d.toDateString() === today ? 'bg-accent/[0.06]' : ''
               }`}
             >
               {due.slice(0, 2).map((i) => (
@@ -890,7 +890,7 @@ function WeekGrid({
               <div
                 key={d.toDateString()}
                 className={`relative min-w-0 flex-1 border-l border-line ${
-                  isToday ? 'bg-indigo-500/[0.04]' : ''
+                  isToday ? 'bg-accent/[0.04]' : ''
                 }`}
               >
                 {agents.map((i) => {
@@ -1036,7 +1036,7 @@ function MonthGrid({
             <div
               key={day.toDateString()}
               className={`flex min-h-0 flex-col overflow-hidden rounded-md border ${
-                isToday ? 'border-indigo-500/45' : 'border-line'
+                isToday ? 'border-accent/45' : 'border-line'
               } ${weekend ? 'bg-app' : 'bg-panel'} ${outside ? 'opacity-45' : ''}`}
             >
               <button
@@ -1045,7 +1045,7 @@ function MonthGrid({
                 onClick={() => onPickDay(day)}
               >
                 <span
-                  className={`text-[11px] ${isToday ? 'font-bold text-indigo-400' : 'text-muted'}`}
+                  className={`text-[11px] ${isToday ? 'font-bold text-accent' : 'text-muted'}`}
                 >
                   {day.getDate()}
                 </span>
@@ -1127,7 +1127,7 @@ function YearGrid({
               </div>
               <div className="mt-1 h-[3px] overflow-hidden rounded bg-line">
                 <span
-                  className="block h-full bg-indigo-500"
+                  className="block h-full bg-accent"
                   style={{
                     width: `${Math.min(100, Math.round((inMonth.length / Math.max(1, items.length / 6)) * 100))}%`,
                   }}

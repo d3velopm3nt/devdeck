@@ -1370,7 +1370,7 @@ function Browse({
 
         <p className="text-[11.5px] text-muted">
 
-          Nothing here matches. The catalogue still has {rows.length}.
+          {rows.length ? "No matching entries. Try another search or clear the filters." : "The catalogue is empty. Browse Discover or Installed to find available tools and skills."}
 
         </p>
 
@@ -1931,7 +1931,7 @@ function FeedSection({
 
         <p className="text-[11.5px] text-muted">
 
-          Nothing here matches. The list itself is fine — {feed.items.length} rows were read.
+          No matching entries. Clear your search or filters to view the {feed.items.length} available entries.
 
         </p>
 

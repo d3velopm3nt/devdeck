@@ -31,8 +31,8 @@ export function ConnectionsSidebar() {
   return (
     <div className="flex h-full flex-col bg-app">
       <div className="flex items-center gap-2 border-b border-line px-3 py-2.5">
-        <Icon name="database" size={14} className="text-indigo-400" />
-        <span className="text-[12.5px] font-semibold text-ink">Connections</span>
+        <Icon name="database" size={14} className="text-accent" />
+        <span className="text-[12.5px] font-semibold text-ink">Databases</span>
         <button
           className="btn-ghost ml-auto inline-flex items-center gap-1 text-[11px]"
           title="Add a connection"
@@ -45,7 +45,7 @@ export function ConnectionsSidebar() {
       <div className="min-h-0 flex-1 overflow-auto p-1.5">
         {connections.length === 0 && (
           <div className="px-3 py-6 text-center text-[12px] leading-5 text-muted">
-            No connections yet.
+            No database connections yet. Select New to add one.
             <br />
             DevDeck runs your existing database clients rather than talking to servers itself.
           </div>
@@ -94,7 +94,7 @@ export function ConnectionsSidebar() {
                       title={q.sql}
                       onClick={() => setConnSql(q.sql)}
                     >
-                      <Icon name="query" size={10} className="shrink-0 text-indigo-300" />
+                      <Icon name="query" size={10} className="shrink-0 text-accent" />
                       <span className="truncate">{q.name}</span>
                     </button>
                   ))}

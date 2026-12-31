@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict'
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright')
+const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH})
+const page=await browser.newPage({viewport:{width:1440,height:1000}})
+const base=process.env.HARNESS_URL||'http://127.0.0.1:5199',errors=[]
+page.on('pageerror',e=>errors.push(e.message))
+const open=async route=>{await page.evaluate(r=>window.__app.getState().setRailView(r),route);await page.waitForTimeout(550)}
+try {
+ await page.goto(base+'/harness/plugins.html')
+ await page.waitForFunction(()=>window.__plugins?.getSnapshot().plugins.every(p=>p.status==='ready'))
+ const features=await page.evaluate(()=>window.__featureCatalogue)
+ assert.equal(features.find(f=>f.id==='devdeck.databases').title,'Databases')
+ assert.equal(features.find(f=>f.id==='devdeck.agents').title,'Agents & Teams')
+ await open('workers')
+ await page.getByRole('heading',{name:'Agents & Teams',exact:true}).waitFor()
+ const search=page.getByRole('textbox',{name:'Search teams'}); await search.waitFor()
+ assert.equal(await search.getAttribute('placeholder'),'Search your teams\u2026')
+ assert.equal(await page.getByRole('combobox',{name:'Sort teams'}).locator('option').first().textContent(),'Name A\u2013Z')
+ await page.getByRole('button',{name:'Library',exact:true}).click()
+ await page.getByRole('heading',{name:'Agents & Teams',exact:true}).waitFor()
+ await page.getByRole('navigation',{name:'Workforce sections'}).getByRole('button',{name:'Teams',exact:true}).click()
+ console.log('PASS: stable Agents & Teams heading and working tabs; labels repaired')
+ await open('calendar')
+ const add=page.getByRole('button',{name:'New',exact:true}); await add.waitFor()
+ for (const theme of ['dark','light','claude','vscode']){
+  await page.evaluate(t=>window.__app.getState().setTheme(t),theme)
+  const colors=await add.evaluate(e=>{const sample=document.createElement('span');sample.style.backgroundColor='var(--c-accent)';e.appendChild(sample);const a=getComputedStyle(e).backgroundColor,b=getComputedStyle(sample).backgroundColor;sample.remove();return [a,b]})
+  assert.equal(colors[0],colors[1],theme+' calendar New action')
+ }
+ console.log('PASS: calendar action follows four theme accents')
+ await open('connections')
+ await page.getByText('Add a database connection',{exact:true}).waitFor()
+ await open('home')
+ await page.locator('main').getByText(/Operations$/).first().waitFor()
+ await page.getByText('No log output yet. Logs appear when a tracked service or terminal writes output.').waitFor()
+ console.log('PASS: readable Databases and Operations empty states')
+ await open('community')
+ await page.getByText('The catalogue is empty. Browse Discover or Installed to find available tools and skills.').waitFor()
+ await open('team')
+ await page.locator('[aria-label="Work item board"]').waitFor()
+ console.log('PASS: useful catalogue empty state and retained Work board')
+ assert.deepEqual(errors,[])
+}finally{await browser.close()}

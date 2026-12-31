@@ -533,7 +533,7 @@ export function Today() {
                     ? `${running} service${running === 1 ? '' : 's'} running`
                     : 'No services running'}
                 </span>
-                <span className="shrink-0 text-[10.5px] text-faint">Dashboard</span>
+                <span className="shrink-0 text-[10.5px] text-faint">Operations</span>
               </Row>
             </Card>
           </section>

@@ -175,9 +175,9 @@ export function CalendarSidebar() {
                 key={key}
                 className={`flex h-[22px] flex-col items-center justify-center rounded text-[10px] ${
                   isAnchor
-                    ? 'bg-indigo-500 font-bold text-white'
+                    ? 'bg-accent font-semibold text-page'
                     : isToday
-                      ? 'text-ink ring-1 ring-inset ring-indigo-500/50'
+                      ? 'text-ink ring-1 ring-inset ring-accent/50'
                       : outside
                         ? 'text-faint'
                         : 'text-dim hover:bg-hover/50'
@@ -192,7 +192,7 @@ export function CalendarSidebar() {
                 <span
                   className={`mt-px h-[2px] rounded-full ${
                     n === 0 ? 'w-0' : n < 3 ? 'w-[4px]' : n < 6 ? 'w-[8px]' : 'w-[12px]'
-                  } ${isAnchor ? 'bg-white/70' : n < 6 ? 'bg-line2' : 'bg-indigo-400'}`}
+                  } ${isAnchor ? 'bg-page/70' : n < 6 ? 'bg-line2' : 'bg-accent'}`}
                 />
               </button>
             )

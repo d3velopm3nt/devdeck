@@ -45,6 +45,14 @@ Suggested review order: (1) Today/Work/Inbox boundaries; (2) Spaces/Chat workflo
 - None of these is a live native database, mail, agent or terminal acceptance test. A clean lockfile installation remains a separate prerequisite before merge.
 ### Structural pass — 31 December, after user review
 
-The shared shell, actual app actions dropdown, page finder, rail grouping, workspace/console frame, Today agenda and composer placement, compact Work list with retained board, Inbox requests, Mail reading layout, and plugin manager presentation were implemented using the original controllers and pages. The finder never enables plugins or executes arbitrary commands. Existing routes, persisted menu customizations, native approvals, dock persistence, data and connections are retained. Further reduction of overlapping dashboard roles and optional pane content remain for review, not automatically removed.
+Superseded: the shared shell, actual app actions dropdown, page finder, rail grouping, workspace/console frame, Today agenda and composer placement, compact Work list with retained board, Inbox requests, Mail reading layout, and plugin manager presentation were implemented using the original controllers and pages. The finder never enables plugins or executes arbitrary commands. Existing routes, persisted menu customizations, native approvals, dock persistence, data and connections are retained. Further reduction of overlapping dashboard roles and optional pane content remain for review, not automatically removed.
 
-Final validation: type-check, production Vite build, nine structural checks (including protected page availability and real populated Work item detail across both layouts), 34 real screen/theme captures and nine existing browser suites pass with mocked IPC. Prior unmatched legacy tests and live Windows/native acceptance remain outstanding; no merge or data mutation.
+Historical validation: type-check, production Vite build, nine structural checks (including protected page availability and real populated Work item detail across both layouts), 34 real screen/theme captures and nine existing browser suites pass with mocked IPC. Prior unmatched legacy tests and live Windows/native acceptance remain outstanding; no merge or data mutation.
+
+### Priority 1 (approved 31 December)
+
+- Calendar action and current/selected date styling use the current theme accent; semantic calendar-layer colors are retained.
+- Operations, Agents & Teams and Databases headings align with their navigation labels. Plugin IDs, routes and menu settings are unchanged.
+- Fixed malformed characters in agent/team and repository search/loading labels. Compact controls and consistent heading sizes; actionable empty-state copy for Work, Databases, Operations and Community.
+- No change to the original bottom utility bar, shell, native code or data. The updated actual debug app uses the existing local profile.
+- Priority 2 workflow changes remain proposals for review.
